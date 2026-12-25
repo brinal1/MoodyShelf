@@ -1,0 +1,599 @@
+--[[ Collects books from the device, KOReader statistics and imported history. ]]
+local Core = require("ms_core")
+local Store = require("ms_store")
+local DataStorage = require("datastorage")
+local DocSettings = require("docsettings")
+local DocumentRegistry = require("document/documentregistry")
+local SQ3 = require("lua-ljsqlite3/init")
+local lfs = require("libs/libkoreader-lfs")
+local logger = require("logger")
+
+local Data = {}
+local TBR = "To Be Read" -- the same collection Simple UI uses
+
+local function dbPath() return DataStorage:getSettingsDir() .. "/statistics.sqlite3" end
+
+local function withDB(fn)
+    if lfs.attributes(dbPath(), "mode") ~= "file" then return nil end
+    local ok_open, conn = pcall(SQ3.open, dbPath())
+    if not ok_open then return nil end
+    local ok, res = pcall(fn, conn)
+    conn:close()
+    if not ok then logger.warn("MoodyShelf: statistics:", res); return nil, res end
+    return res
+end
+
+local function bookInfoManager()
+    local ok, m = pcall(require, "bookinfomanager")
+    if ok and type(m) == "table" and m.getBookInfo then return m end
+end
+Data.bookInfoManager = bookInfoManager
+
+-- ---- library folder
+function Data.libraryDir()
+    return Store.get("library_dir") or G_reader_settings:readSetting("home_dir") or require("apps/filemanager/filemanagerutil").getDefaultDir()
+end
+
+function Data.listFiles()
+    local files, skip = {}, {}
+    for _, f in ipairs(Store.get("skip_dirs", {})) do skip[f] = true end
+    local function walk(dir, depth)
+        local ok, iter, obj = pcall(lfs.dir, dir)
+        if not ok or depth > 8 then return end
+        for name in iter, obj do
+            if name:sub(1, 1) ~= "." and not name:find("%.sdr$") then
+                local path = dir .. "/" .. name
+                local mode = lfs.attributes(path, "mode")
+                if mode == "directory" then
+                    if not skip[path] and name ~= "koreader" then walk(path, depth + 1) end
+                elseif mode == "file" and DocumentRegistry:hasProvider(path) then
+                    local ext = (name:match("%.(%w+)$") or ""):lower()
+                    -- pictures, text notes and web pages open in KOReader but aren't books
+                    if not ({ png=1, jpg=1, jpeg=1, gif=1, svg=1, webp=1, bmp=1, tif=1, tiff=1, txt=1, html=1, htm=1, css=1, log=1, md=1, json=1, lua=1, xml=1 })[ext] then
+                        files[#files + 1] = path
+                    end
+                end
+            end
+        end
+    end
+    walk((Data.libraryDir():gsub("(.)/$", "%1")), 1)
+    return files
+end
+
+-- ---- statistics database
+local function readStats()
+    local st = { by_md5 = {}, list = {}, days = {}, pages = {}, hours = {}, by_day = {} }
+    withDB(function(conn)
+        local r = conn:exec("SELECT id, title, authors, pages, md5, last_open, total_read_time, total_read_pages FROM book;")
+        if r then
+            for i = 1, #r[1] do
+                local b = { id = tonumber(r[1][i]), title = r[2][i], authors = r[3][i], pages = tonumber(r[4][i] or 0) or 0,
+                    md5 = r[5][i], last = tonumber(r[6][i] or 0) or 0, time = tonumber(r[7][i] or 0) or 0, read = tonumber(r[8][i] or 0) or 0 }
+                st.list[#st.list + 1] = b
+                if b.md5 then st.by_md5[b.md5] = b end
+            end
+        end
+        r = conn:exec([[SELECT strftime('%Y-%m-%d', start_time, 'unixepoch', 'localtime') AS d, id_book, sum(duration), count(DISTINCT page)
+            FROM page_stat_data GROUP BY d, id_book;]])
+        if r then
+            for i = 1, #r[1] do
+                local d, secs, n = r[1][i], tonumber(r[3][i]), tonumber(r[4][i])
+                st.days[d] = (st.days[d] or 0) + secs
+                st.pages[d] = (st.pages[d] or 0) + n
+                st.by_day[d] = st.by_day[d] or {}
+                table.insert(st.by_day[d], { id = tonumber(r[2][i]), secs = secs, pages = n })
+            end
+        end
+        r = conn:exec([[SELECT CAST(strftime('%H', start_time, 'unixepoch', 'localtime') AS INTEGER) AS h, sum(duration) FROM page_stat_data GROUP BY h;]])
+        if r then for i = 1, #r[1] do st.hours[tonumber(r[1][i])] = tonumber(r[2][i]) end end
+    end)
+    return st
+end
+
+-- ---- one file
+-- Remembered while KOReader runs, so that small changes don't reread the whole library.
+local seen = {}
+local function stamp(path)
+    local at = path and lfs.attributes(path)
+    return at and (path .. at.modification .. ":" .. at.size) or ""
+end
+function Data.forget(file) seen[file] = nil end
+
+local function readProps(file)
+    local sidecar_file = DocSettings:findSidecarFile(file)
+    local custom = DocSettings:findCustomMetadataFile(file)
+    local id = stamp(sidecar_file) .. "|" .. stamp(custom)
+    if seen[file] and seen[file].id == id then return seen[file].props, seen[file].sidecar end
+    local props, sidecar = {}, nil
+    if sidecar_file then
+        local ds = DocSettings:open(file)
+        for k, v in pairs(ds:readSetting("doc_props") or {}) do props[k] = v end
+        sidecar = { md5 = ds:readSetting("partial_md5_checksum"), summary = ds:readSetting("summary") or {},
+            percent = ds:readSetting("percent_finished"), pages = tonumber(ds:readSetting("doc_pages")) }
+    end
+    local bim = bookInfoManager()
+    if bim then
+        local ok, info = pcall(bim.getBookInfo, bim, file, false)
+        if ok and info then
+            for _, k in ipairs({ "title", "authors", "keywords", "description" }) do
+                if not props[k] or props[k] == "" then props[k] = info[k] end
+            end
+            props.pages = info.pages
+            props.cached = true
+        end
+    end
+    if custom then
+        for k, v in pairs(DocSettings.openSettingsFile(custom):readSetting("custom_props") or {}) do props[k] = v end
+    end
+    if props.cached then seen[file] = { id = id, props = props, sidecar = sidecar } end
+    return props, sidecar
+end
+
+local function titleFromFile(file)
+    local name = file:gsub(".*/", ""):gsub("%.kepub%.epub$", ""):gsub("%.%w+$", ""):gsub("_", " ")
+    local t, a = name:match("^(.-) %- ([^%-]+)$")
+    return t or name, a
+end
+
+local function applyChoices(b)
+    local c = Store.book(b.key)
+    b.genres = c.genres or Core.genresFromTags(b.tags)
+    b.moods = c.moods or Core.moodsFor(b)
+    if c.rating then b.rating = c.rating end
+    if c.status then b.status = c.status end
+    if c.finished_on and b.status == "finished" then b.finished_on = c.finished_on end
+    if c.tbr then b.tbr = true end
+    local min = Store.get("favorite_stars", 5)
+    if c.fav ~= nil then b.fav = c.fav
+    else b.fav = b.status == "finished" and b.rating ~= nil and b.rating >= min end
+end
+
+-- ---- everything
+function Data.load()
+    local now = os.time()
+    local stats = readStats()
+    local ReadCollection = require("readcollection")
+    local ReadHistory = require("readhistory")
+    local tbr_coll = ReadCollection.coll[TBR] or {}
+    local hist = {}
+    for _, h in ipairs(ReadHistory.hist or {}) do hist[h.file] = h.time end
+    local removed = Store.books:readSetting("removed", {})
+    local by_key, books, used = {}, {}, {}
+    local pending = {}
+
+    for _, file in ipairs(Data.listFiles()) do
+        local props, sidecar = readProps(file)
+        if not props.cached then pending[#pending + 1] = file end
+        local title, author = props.title, props.authors
+        if not title or title == "" then
+            local t, a = titleFromFile(file)
+            title, author = t, (author and author ~= "") and author or a
+        end
+        local b = { file = file, title = title, author = author or "", tags = props.keywords, description = props.description,
+            pages = tonumber(props.pages), source = "device", status = "unread", time = 0, pages_read = 0 }
+        b.key = Core.makeKey(b.title, b.author)
+        b.authors = Core.splitAuthors(b.author)
+        local st
+        if sidecar then
+            st = sidecar.md5 and stats.by_md5[sidecar.md5]
+            b.last = st and st.last or hist[file] or 0
+            local gone = removed[b.key]
+            if st then used[st.id] = true end
+            if gone and b.last <= gone.at then
+                st = nil
+            else
+                local sum = sidecar.summary
+                b.percent = sidecar.percent
+                b.status = sum.status == "complete" and "finished" or "reading"
+                if sum.status == "abandoned" and Store.get("hold_is_dnf", true) then b.status = "dnf" end
+                b.rating = tonumber(sum.rating)
+                if b.rating == 0 then b.rating = nil end
+                b.pages = sidecar.pages or b.pages
+                if b.status == "finished" then
+                    -- KOReader moves "modified" when a rating changes, so remember the first date we see.
+                    local c = Store.book(b.key)
+                    if not c.finished_on then
+                        local d = sum.modified
+                        if st and st.last > 0 then
+                            local last = os.date("%Y-%m-%d", st.last)
+                            if not d or last < d then d = last end
+                        end
+                        Store.setBook(b.key, "finished_on", d or os.date("%Y-%m-%d", now))
+                    end
+                    b.finished_on = Store.book(b.key).finished_on
+                end
+            end
+        end
+        if st then b.time, b.pages_read, b.stat_ids = st.time, st.read, { st.id } end
+        if tbr_coll[file] then b.tbr = true end
+        local old = by_key[b.key]
+        if not old then
+            by_key[b.key] = b; books[#books + 1] = b
+        elseif old.status == "unread" and b.status ~= "unread" then -- same book twice: keep the one being read
+            b.tbr = b.tbr or old.tbr
+            for i, x in ipairs(books) do if x == old then books[i] = b end end
+            by_key[b.key] = b
+        end
+    end
+
+    -- Read in KOReader, but the file has since been deleted (or was read under other metadata).
+    for _, st in ipairs(stats.list) do
+        if not used[st.id] and (st.time > 0 or st.read > 0) then
+            local key = Core.makeKey(st.title, st.authors)
+            local gone = removed[key]
+            if not (gone and st.last <= gone.at) then
+                local b = by_key[key]
+                if b then
+                    b.time = (b.time or 0) + st.time
+                    b.pages_read = (b.pages_read or 0) + st.read
+                    b.last = math.max(b.last or 0, st.last)
+                    b.stat_ids = b.stat_ids or {}
+                    table.insert(b.stat_ids, st.id)
+                    if b.status == "unread" then b.status = "reading" end
+                else
+                    local done = st.pages > 0 and st.read >= 0.9 * st.pages
+                    b = { key = key, title = st.title or "?", author = st.authors or "", authors = Core.splitAuthors(st.authors), source = "stats",
+                        status = done and "finished" or "reading", finished_on = done and os.date("%Y-%m-%d", st.last) or nil,
+                        time = st.time, pages_read = st.read, pages = st.pages, last = st.last, stat_ids = { st.id }, gone_file = true }
+                    by_key[key] = b; books[#books + 1] = b
+                end
+            end
+        end
+    end
+
+    if Store.get("use_imports", true) then
+        for key, i in pairs(Store.imports:readSetting("books", {})) do
+            local b = by_key[key]
+            if b then
+                if b.status ~= "finished" and i.status == "finished" then b.status = "finished"; b.finished_on = i.finished_on end
+                if b.status == "unread" and i.status == "dnf" then b.status = "dnf" end
+                b.rating = b.rating or i.rating
+                b.pages = b.pages or i.pages
+                b.tags = (b.tags or "") .. "\n" .. (i.tags or "")
+                b.tbr = b.tbr or (i.tbr and b.status == "unread") or nil
+                b.imported = true
+            else
+                b = { key = key, imported = true, time = 0, pages_read = 0, authors = Core.splitAuthors(i.author) }
+                for k, v in pairs(i) do b[k] = v end
+                by_key[key] = b; books[#books + 1] = b
+            end
+        end
+    end
+
+    for _, b in ipairs(books) do
+        applyChoices(b)
+        if b.status == "finished" or b.status == "dnf" then b.tbr = nil end
+    end
+    Data.books, Data.stats, Data.pending = books, stats, pending
+    -- date -> books read that day: finished ones first, then the longest read
+    local by_id, day_books = {}, {}
+    for _, b in ipairs(books) do for _, id in ipairs(b.stat_ids or {}) do by_id[id] = b end end
+    for d, list in pairs(stats.by_day) do
+        local merged = {}
+        for _, e in ipairs(list) do
+            local b = by_id[e.id]
+            if b and e.secs >= 60 then
+                if merged[b] then merged[b].secs, merged[b].pages = merged[b].secs + e.secs, merged[b].pages + e.pages
+                else
+                    merged[b] = { book = b, secs = e.secs, pages = e.pages }
+                    day_books[d] = day_books[d] or {}
+                    table.insert(day_books[d], merged[b])
+                end
+            end
+        end
+    end
+    for _, b in ipairs(books) do
+        local d = b.status == "finished" and b.finished_on
+        if d then
+            local found
+            for _, e in ipairs(day_books[d] or {}) do if e.book == b then found = e end end
+            if not found then
+                found = { book = b, secs = 0, pages = 0 }
+                day_books[d] = day_books[d] or {}
+                table.insert(day_books[d], found)
+            end
+            found.finished = true
+        end
+    end
+    for _, list in pairs(day_books) do
+        table.sort(list, function(x, y)
+            if (x.finished or false) ~= (y.finished or false) then return x.finished or false end
+            if x.secs ~= y.secs then return x.secs > y.secs end
+            return x.book.key < y.book.key
+        end)
+    end
+    Data.day_books = day_books
+    Data.dirty = false
+    Data.resummarize()
+    return Data
+end
+
+function Data.resummarize()
+    Data.summary = Core.summarize(Data.books, Data.stats.days, Data.stats.pages, Data.stats.hours,
+        { period = Store.get("period", "all"), goals = Store.get("goals"), year_goal = Store.get("year_goal"),
+          day_goals = Store.get("day_goals"), week_need = Store.get("week_need", 5), week_start = Store.get("week_start", 2) })
+    -- Remember who the reader was, to show how they change.
+    local p = Data.summary.profile
+    if not p.empty then
+        local log = Store.get("profile_log", {})
+        if #log == 0 or log[#log].title ~= p.title then
+            local today = os.date("%Y-%m-%d")
+            -- several changes on one day (setting up, fixing tags) count as one
+            if #log > 0 and log[#log].on == today then table.remove(log) end
+            if #log == 0 or log[#log].title ~= p.title then log[#log + 1] = { on = today, title = p.title } end
+            while #log > 24 do table.remove(log, 1) end
+            Store.set("profile_log", log)
+        end
+        p.before = log[#log - 1]
+        p.since = log[#log].on
+    end
+end
+
+function Data.month(offset)
+    local key = (offset or 0) .. Store.get("week_start", 2)
+    if not Data.months or Data.months.of ~= Data.day_books then Data.months = { of = Data.day_books } end
+    if not Data.months[key] then
+        Data.months[key] = Core.month(offset or 0, Data.day_books, Data.stats.days, Data.stats.pages, Store.get("week_start", 2), os.time())
+    end
+    return Data.months[key]
+end
+
+-- The book being read: most recently opened first.
+function Data.current()
+    local best
+    for _, b in ipairs(Data.books) do
+        if b.status == "reading" and b.source ~= "import" and (not best or (b.last or 0) > (best.last or 0)) then best = b end
+    end
+    return best
+end
+
+function Data.ensure()
+    if not Data.books or Data.dirty then Data.load() end
+    return Data
+end
+
+-- ---- changes
+local function ownSettings(file, ui)
+    if ui and ui.document and ui.document.file == file and ui.doc_settings then return ui.doc_settings end
+    return DocSettings:open(file)
+end
+
+-- Keep KOReader's own status and stars in step, so other plugins agree.
+local function writeSummary(b, ui, status, rating)
+    if not b.file then return end
+    local ds = ownSettings(b.file, ui)
+    local sum = ds:readSetting("summary") or {}
+    if status then sum.status = status end
+    if rating then sum.rating = rating > 0 and rating or nil end
+    require("apps/filemanager/filemanagerutil").saveSummary(ds, sum)
+    Data.forget(b.file)
+    local ok, BookList = pcall(require, "ui/widget/booklist")
+    if ok and BookList.resetBookInfoCache then BookList.resetBookInfoCache(b.file) end
+end
+
+function Data.setTBR(b, on)
+    if b.file then
+        local RC = require("readcollection")
+        if on then
+            if not RC.coll[TBR] then RC:addCollection(TBR) end
+            if not RC:isFileInCollection(b.file, TBR) then RC:addItem(b.file, TBR) end
+            RC:write({ [TBR] = true })
+        elseif RC.coll[TBR] then
+            RC:removeItem(b.file, TBR)
+        end
+        Store.setBook(b.key, "tbr", nil)
+    else
+        Store.setBook(b.key, "tbr", on or nil)
+    end
+    if b.imported then
+        local im = Store.imports:readSetting("books", {})
+        if im[b.key] then im[b.key].tbr = on or nil; Store.imports:flush() end
+    end
+end
+
+function Data.setStatus(b, status, ui)
+    local ko = { finished = "complete", dnf = "abandoned", reading = "reading" }
+    if b.file and ko[status] then
+        writeSummary(b, ui, ko[status])
+        -- needed when "On hold" isn't treated as DNF, or an import says otherwise
+        Store.setBook(b.key, "status", (status == "dnf" or b.imported) and status or nil)
+    else
+        Store.setBook(b.key, "status", status)
+    end
+    Store.setBook(b.key, "finished_on", status == "finished" and os.date("%Y-%m-%d") or nil)
+    -- Reading, finishing or giving up on a removed book brings it back.
+    if status ~= "unread" then
+        local removed = Store.books:readSetting("removed", {})
+        if removed[b.key] then removed[b.key].at = 0; Store.books:flush() end
+    end
+    if status == "finished" or status == "dnf" then Data.setTBR(b, false) end
+end
+
+function Data.setRating(b, stars, ui)
+    if b.file then writeSummary(b, ui, nil, stars); Store.setBook(b.key, "rating", nil)
+        if b.imported then Store.setBook(b.key, "rating", stars) end
+    else Store.setBook(b.key, "rating", stars) end
+end
+
+-- Take a book out of the reading history. The book file is never touched, and
+-- everything deleted is kept in books.lua so it can be put back.
+function Data.removeFromHistory(b, ui)
+    if b.file and ui and ui.document and ui.document.file == b.file then
+        return false, "Please close this book first."
+    end
+    local entry = { at = os.time(), title = b.title, author = b.author, choices = Store.book(b.key), stats = {} }
+    if b.stat_ids and #b.stat_ids > 0 then
+        local ok = withDB(function(conn)
+            for _, id in ipairs(b.stat_ids) do
+                id = math.floor(id)
+                local r = conn:exec("SELECT title, authors, notes, last_open, highlights, pages, series, language, md5, total_read_time, total_read_pages FROM book WHERE id = " .. id .. ";")
+                if r then
+                    local row = { cols = {}, pages = {} }
+                    for c = 1, 11 do
+                        local v = r[c] and r[c][1]
+                        if type(v) == "cdata" then v = tonumber(v) end
+                        row.cols[c] = v == nil and false or v
+                    end
+                    local p = conn:exec("SELECT page, start_time, duration, total_pages FROM page_stat_data WHERE id_book = " .. id .. ";")
+                    if p then
+                        for i = 1, #p[1] do row.pages[i] = { tonumber(p[1][i]), tonumber(p[2][i]), tonumber(p[3][i]), tonumber(p[4][i]) } end
+                    end
+                    entry.stats[#entry.stats + 1] = row
+                end
+            end
+            return true
+        end)
+        if not ok then return false, "The reading statistics could not be read, so nothing was removed." end
+    end
+    if b.imported then
+        local im = Store.imports:readSetting("books", {})
+        entry.import = im[b.key]
+        im[b.key] = nil
+    end
+    if b.file then
+        local RH = require("readhistory")
+        for _, h in ipairs(RH.hist or {}) do if h.file == b.file then entry.hist = { file = h.file, time = h.time } end end
+    end
+    -- Save the way back before deleting anything.
+    local removed = Store.books:readSetting("removed", {})
+    removed[b.key] = entry
+    Store.books:saveSetting("removed", removed)
+    Store.books:flush()
+    if #entry.stats > 0 then
+        local ok = withDB(function(conn)
+            conn:exec("BEGIN;")
+            for _, id in ipairs(b.stat_ids) do
+                id = math.floor(id)
+                conn:exec("DELETE FROM page_stat_data WHERE id_book = " .. id .. ";")
+                conn:exec("DELETE FROM book WHERE id = " .. id .. ";")
+            end
+            conn:exec("COMMIT;")
+            return true
+        end)
+        if not ok then
+            removed[b.key] = nil
+            if entry.import then Store.imports:readSetting("books", {})[b.key] = entry.import end
+            Store.books:flush()
+            return false, "The reading statistics are busy. Please try again in a moment."
+        end
+    end
+    Store.imports:flush()
+    if entry.hist then require("readhistory"):removeItemByPath(b.file) end
+    local all = Store.books:readSetting("books", {})
+    all[b.key] = nil
+    Store.books:flush()
+    return true
+end
+
+function Data.removedBooks()
+    local out = {}
+    for key, e in pairs(Store.books:readSetting("removed", {})) do
+        if (e.at or 0) > 0 then out[#out + 1] = { key = key, title = e.title, author = e.author, at = e.at } end
+    end
+    table.sort(out, function(a, b) return a.at > b.at end)
+    return out
+end
+
+function Data.restore(key)
+    local removed = Store.books:readSetting("removed", {})
+    local e = removed[key]
+    if not e then return false end
+    if #e.stats > 0 then
+        local ok = withDB(function(conn)
+            conn:exec("BEGIN;")
+            for _, row in ipairs(e.stats) do
+                local c = {}
+                for i = 1, 11 do if row.cols[i] ~= false then c[i] = row.cols[i] end end
+                -- reopening the book after removal creates a new row: merge into it
+                local stmt = conn:prepare("INSERT OR IGNORE INTO book (title, authors, notes, last_open, highlights, pages, series, language, md5, total_read_time, total_read_pages) VALUES (?,?,?,?,?,?,?,?,?,?,?);")
+                stmt:reset():bind(c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11]):step()
+                stmt:close()
+                stmt = conn:prepare("SELECT id FROM book WHERE title IS ? AND authors IS ? AND md5 IS ?;")
+                local found = stmt:reset():bind(c[1], c[2], c[9]):step()
+                local id = found and tonumber(found[1])
+                stmt:close()
+                if not id then error("restore: no book row") end
+                stmt = conn:prepare("INSERT OR IGNORE INTO page_stat_data (id_book, page, start_time, duration, total_pages) VALUES (?,?,?,?,?);")
+                for _, p in ipairs(row.pages) do stmt:reset():bind(id, p[1], p[2], p[3], p[4]):step() end
+                stmt:close()
+                conn:exec("UPDATE book SET total_read_time = (SELECT sum(duration) FROM page_stat_data WHERE id_book = " .. id ..
+                    "), total_read_pages = (SELECT count(DISTINCT page) FROM page_stat_data WHERE id_book = " .. id .. ") WHERE id = " .. id .. ";")
+            end
+            conn:exec("COMMIT;")
+            return true
+        end)
+        if not ok then return false end
+    end
+    if e.import then
+        local im = Store.imports:readSetting("books", {})
+        im[key] = e.import
+        Store.imports:saveSetting("books", im); Store.imports:flush()
+    end
+    if e.hist and lfs.attributes(e.hist.file, "mode") == "file" then
+        local RH = require("readhistory")
+        if RH.addItem then pcall(RH.addItem, RH, e.hist.file, e.hist.time) end
+    end
+    local all = Store.books:readSetting("books", {})
+    all[key] = e.choices and next(e.choices) and e.choices or nil
+    Store.books:saveSetting("books", all)
+    removed[key] = nil
+    Store.books:flush()
+    return true
+end
+
+-- Opened, but barely read.
+function Data.accidental(max_minutes)
+    local out = {}
+    for _, b in ipairs(Data.ensure().books) do
+        if b.status == "reading" and not b.imported and (b.time or 0) < max_minutes * 60 then out[#out + 1] = b end
+    end
+    table.sort(out, function(x, y) return (x.last or 0) > (y.last or 0) end)
+    return out
+end
+
+function Data.importFile(path)
+    local f = io.open(path, "r")
+    if not f then return nil, "Could not open that file." end
+    local text = f:read("*a")
+    f:close()
+    local list, err = Core.importCSV(text)
+    if not list then return nil, err end
+    local im = Store.imports:readSetting("books", {})
+    local n = 0
+    for _, b in ipairs(list) do
+        if not im[b.key] then n = n + 1 end
+        im[b.key] = b
+    end
+    Store.imports:saveSetting("books", im)
+    Store.imports:flush()
+    return #list, n
+end
+
+function Data.addManual(title, author)
+    local b = { title = title, author = author or "", status = "finished", finished_on = os.date("%Y-%m-%d"), source = "import" }
+    b.key = Core.makeKey(title, b.author)
+    local im = Store.imports:readSetting("books", {})
+    im[b.key] = b
+    Store.imports:saveSetting("books", im)
+    Store.imports:flush()
+    return b.key
+end
+
+-- ---- covers
+function Data.cover(b, w, h)
+    if not b.file then return nil end
+    local RenderImage = require("ui/renderimage")
+    local ok, bb = pcall(function()
+        local custom = DocSettings:findCustomCoverFile(b.file)
+        if custom then return RenderImage:renderImageFile(custom, false, w, h) end
+        local bim = bookInfoManager()
+        local info = bim and bim:getBookInfo(b.file, true)
+        if info and info.cover_bb then
+            if info.ignore_cover then info.cover_bb:free(); return nil end
+            return RenderImage:scaleBlitBuffer(info.cover_bb, w, h, true)
+        end
+    end)
+    return ok and bb or nil
+end
+
+return Data

@@ -1,0 +1,205 @@
+--[[ Themes are plain data, so they can be shared as .json files without running anyone's code. ]]
+local Emblem = require("ms_emblem")
+local Theme = {}
+
+Theme.FIELDS = {
+    { "bg", "Background" }, { "card", "Widgets" }, { "border", "Borders" }, { "text", "Text" },
+    { "muted", "Quiet text" }, { "accent", "Accent 1" }, { "accent2", "Accent 2" }, { "accent3", "Accent 3" },
+    { "earned", "Reward: a day you read" }, { "gold", "Reward: goal met" },
+}
+-- Set only when the reader picks a color; otherwise they follow the rest of the theme.
+Theme.OPTIONAL = { "btn", "btn_text", "heading", "menu", "menu_text" }
+Theme.FRAMES = { "none", "single", "double", "studs", "scallop", "stitched", "corners" }
+Theme.BARS = { "style", "ribbon", "symbols", "plain" }
+Theme.FILLERS = { "flames", "lace", "stars", "books", "vine", "thorns", "gilded" }
+Theme.PATTERNS = { "none", "gingham", "stripes", "dots" }
+
+-- Bundled fonts (all under the SIL Open Font License, see fonts/).
+-- k evens out how large they look; bold = false means never fake a bold.
+Theme.FONTS = {
+    ["PirataOne-Regular.ttf"] = { name = "Pirata One", k = 1.12, bold = false },
+    ["Almendra-Regular.ttf"] = { name = "Almendra", k = 1.12, bold = "Almendra-Bold.ttf" },
+    ["Parisienne-Regular.ttf"] = { name = "Parisienne", k = 1.12 },
+    ["Delius-Regular.ttf"] = { name = "Delius", k = 0.98 },
+    ["CinzelDecorative-Regular.ttf"] = { name = "Cinzel Decorative", k = 0.86, bold = "CinzelDecorative-Bold.ttf" },
+    ["Philosopher-Regular.ttf"] = { name = "Philosopher", k = 1.05, bold = "Philosopher-Bold.ttf" },
+    ["IMFeENsc28P.ttf"] = { name = "IM Fell English SC", k = 1.0 },
+    ["CrimsonText-Regular.ttf"] = { name = "Crimson Text", k = 1.12, bold = "CrimsonText-Bold.ttf" },
+    ["Elsie-Regular.ttf"] = { name = "Elsie", k = 1.0 },
+    ["Fondamento-Regular.ttf"] = { name = "Fondamento", k = 1.04 },
+    ["AveriaSerifLibre-Regular.ttf"] = { name = "Averia Serif", k = 0.98, bold = "AveriaSerifLibre-Bold.ttf" },
+    ["Metamorphous-Regular.ttf"] = { name = "Metamorphous", k = 0.84 },
+    ["Spectral-Medium.ttf"] = { name = "Spectral", k = 1.02, bold = "Spectral-Bold.ttf" },
+}
+
+local here = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)/[^/]*$") or "."
+do
+    local ok, ffiUtil = pcall(require, "ffi/util")
+    here = ok and ffiUtil.realpath(here) or here
+end
+Theme.dir = here
+
+Theme.builtin = {
+    { style = "dragon", name = "Medieval Dragon", bg = "#1B0F14", card = "#F3E6CB", border = "#7A4A22", text = "#2E1A12", muted = "#715239", accent = "#A8281C", accent2 = "#5C6B3A", accent3 = "#C27A1E", earned = "#C8401C", gold = "#D09A2A",
+      frame = "studs", radius = 4, pattern = "none", emblem = "flame", mascot = "dragon", filler = "flames", bar = "style", card_style = "filled",
+      style_title = "PirataOne-Regular.ttf", style_font = "Almendra-Regular.ttf", style_wall = "dragon.png",
+      spines = { "#7E1F12", "#3B3F2A", "#8A5A22", "#2B2B33", "#C2702A", "#54201C", "#B9A27A", "#3E4F5A" } },
+    { style = "coquette", name = "Coquette", bg = "#F9D3DB", card = "#FFF9F5", border = "#CF5F80", text = "#43192A", muted = "#7A4A5B", accent = "#BE2F5B", accent2 = "#8E4A74", accent3 = "#A97718", earned = "#BE2F5B", gold = "#B07C14",
+      frame = "scallop", radius = 18, pattern = "gingham", emblem = "bow", mascot = "bow", filler = "lace", bar = "style", card_style = "filled",
+      style_title = "Parisienne-Regular.ttf", style_font = "Delius-Regular.ttf", style_wall = "coquette.png",
+      spines = { "#E67F9B", "#BE2F5B", "#FBE3D6", "#D79AB0", "#A84C6B", "#F0B3C1", "#7F2445", "#DCC08A" } },
+    { style = "owl", name = "Night Owl", bg = "#1D1B2A", card = "#2A273B", border = "#8C7BB8", text = "#F3EEE2", muted = "#B8AFC9", accent = "#E0B45C", accent2 = "#9D86D6", accent3 = "#C2607A", earned = "#9D86D6", gold = "#E0B45C",
+      frame = "single", radius = 8, pattern = "none", emblem = "moon", mascot = "owl", filler = "stars", bar = "style", card_style = "filled",
+      style_title = "CinzelDecorative-Regular.ttf", style_font = "Philosopher-Regular.ttf", style_wall = "nightowl.png",
+      spines = { "#5A3E7C", "#8E2F48", "#28536B", "#C49A45", "#3F6B57", "#7D6BB0", "#A65B4B", "#D8CDB4" } },
+    { style = "academic", name = "Academic", bg = "#2B211B", card = "#3A2D24", border = "#A88446", text = "#F3E9D7", muted = "#C9B697", accent = "#DDAE58", accent2 = "#8FB08F", accent3 = "#C8714F", earned = "#8FB08F", gold = "#DDAE58",
+      frame = "double", radius = 4, pattern = "none", emblem = "book", mascot = "book", filler = "books", bar = "style", card_style = "filled",
+      style_title = "IMFeENsc28P.ttf", style_font = "CrimsonText-Regular.ttf", style_wall = "academic.png",
+      spines = { "#6B2F2A", "#2F4A3C", "#7A5A2E", "#26384D", "#8A6B4A", "#4A2F3A", "#C2A878", "#554B3A" } },
+    { style = "cottage", name = "Cottagecore", bg = "#EEF0D4", card = "#FFFBEF", border = "#8FAA6C", text = "#3B3A28", muted = "#6A694F", accent = "#B4503A", accent2 = "#6E8B50", accent3 = "#D19A35", earned = "#B4503A", gold = "#D9A441",
+      frame = "stitched", radius = 16, pattern = "none", emblem = "flower", mascot = "mushroom", filler = "vine", bar = "style", card_style = "filled",
+      style_title = "Fondamento-Regular.ttf", style_font = "AveriaSerifLibre-Regular.ttf", style_wall = "cottagecore.png",
+      spines = { "#B4503A", "#6E8B50", "#E9C46A", "#F2B8A8", "#8C5A42", "#A9BF8A", "#C9A6D6", "#F6EBD3" } },
+    { style = "gothic", name = "Dark Romance", bg = "#170D13", card = "#291820", border = "#9A6B45", text = "#F2E4DC", muted = "#C4A9A6", accent = "#E0566E", accent2 = "#7D8F66", accent3 = "#C79A5B", earned = "#E0566E", gold = "#D9AE62",
+      frame = "corners", radius = 2, pattern = "none", emblem = "rose", mascot = "rose", filler = "thorns", bar = "style", card_style = "filled",
+      style_title = "Metamorphous-Regular.ttf", style_font = "Spectral-Medium.ttf", style_wall = "darkromance.png",
+      spines = { "#7A1830", "#2A2A30", "#4A2238", "#9E1F3A", "#5A4632", "#3B4A3E", "#C2A08A", "#1F1820" } },
+    { style = "rose", name = "Antique Rose", bg = "#F6EEE3", card = "#FFFBF4", border = "#B08D3C", text = "#3E2B2B", muted = "#80695F", accent = "#B8566B", accent2 = "#6F8A5B", accent3 = "#B08D3C", earned = "#B8566B", gold = "#B08D3C",
+      frame = "double", radius = 10, pattern = "none", emblem = "rose", mascot = "rose", filler = "gilded", bar = "style", card_style = "filled",
+      style_title = "Elsie-Regular.ttf", style_font = "Spectral-Medium.ttf", style_wall = "antiquerose.png",
+      spines = { "#B8566B", "#D9A0A6", "#6F8A5B", "#A9B88F", "#B08D3C", "#7A3B47", "#EADBC4", "#4F6345" } },
+    { style = "plain", name = "Plain Paper", bg = "#FFFFFF", card = "#FFFFFF", border = "#222222", text = "#000000", muted = "#555555", accent = "#222222", accent2 = "#777777", accent3 = "#AAAAAA", earned = "#9A9A9A", gold = "#222222",
+      frame = "single", radius = 0, pattern = "none", emblem = "star", mascot = "star", filler = "gilded", bar = "ribbon", card_style = "filled",
+      style_title = nil, style_font = nil, style_wall = nil,
+      spines = { "#222222", "#EEEEEE", "#777777", "#BBBBBB", "#444444", "#DDDDDD", "#999999" } },
+}
+function Theme.byStyle(id) for _, b in ipairs(Theme.builtin) do if b.style == id then return b end end end
+-- names used before 0.3
+local LEGACY = { ["Antique Rose"] = "rose", ["Coquette"] = "coquette", ["Midnight Library"] = "owl", ["Old Library"] = "academic", ["Plain Paper"] = "plain" }
+
+local function copy(t)
+    if type(t) ~= "table" then return t end
+    local o = {}
+    for k, v in pairs(t) do o[k] = copy(v) end
+    return o
+end
+Theme.copy = copy
+
+function Theme.isHex(s) return type(s) == "string" and s:match("^#%x%x%x%x%x%x$") ~= nil end
+
+-- Coquette was paler before 0.6. Colors nobody changed move to the deeper ones.
+local PALE = { bg = "#FDEFF1", card = "#FFFAF6", border = "#E59AAC", text = "#5A3340", muted = "#94707B", accent = "#D85F80", accent2 = "#B98BA5", accent3 = "#C9A24B", earned = "#D85F80", gold = "#C9A24B" }
+local PALE_SPINES = { "#F2A9BA", "#D85F80", "#FFF1E6", "#E8C8D4", "#C97B93", "#F7D9DF", "#A44A66", "#EBD9B8" }
+local function deepen(t)
+    if t.style ~= "coquette" then return t end
+    local new, o = Theme.byStyle("coquette"), copy(t)
+    for k, v in pairs(PALE) do if o[k] == v then o[k] = new[k] end end
+    for i, v in ipairs(PALE_SPINES) do if type(o.spines) == "table" and o.spines[i] == v then o.spines[i] = new.spines[i] end end
+    return o
+end
+
+local function has(list, v) for _, x in ipairs(list) do if x == v then return true end end end
+
+-- Anything missing or malformed in a shared theme falls back to the first built-in one.
+function Theme.sanitize(t)
+    t = type(t) == "table" and t or {}
+    local legacy = not t.style and LEGACY[t.name] and Theme.byStyle(LEGACY[t.name])
+    if legacy and t.bg == legacy.bg and t.card == legacy.card and t.accent == legacy.accent and t.text == legacy.text then
+        -- an untouched built-in look from an earlier version: move to its full style
+        local up = copy(legacy)
+        up.font_scale, up.font, up.title_font, up.wallpaper = t.font_scale, t.font, t.title_font, t.wallpaper
+        t = up
+    end
+    t = deepen(t)
+    local base = Theme.byStyle(t.style) or Theme.byStyle("rose")
+    local o = { style = Theme.byStyle(t.style) and t.style or nil }
+    for _, f in ipairs(Theme.FIELDS) do o[f[1]] = Theme.isHex(t[f[1]]) and t[f[1]] or base[f[1]] end
+    if not Theme.isHex(t.earned) then o.earned = o.accent end
+    if not Theme.isHex(t.gold) then o.gold = o.accent3 end
+    for _, f in ipairs(Theme.OPTIONAL) do if Theme.isHex(t[f]) then o[f] = t[f] end end
+    o.name = type(t.name) == "string" and t.name ~= "" and t.name:sub(1, 40) or "My theme"
+    o.frame = has(Theme.FRAMES, t.frame) and t.frame or "single"
+    o.pattern = has(Theme.PATTERNS, t.pattern) and t.pattern or "none"
+    o.card_style = has({ "filled", "outline", "clear" }, t.card_style) and t.card_style or "filled"
+    o.bar = has(Theme.BARS, t.bar) and t.bar or "ribbon"
+    o.filler = has(Theme.FILLERS, t.filler) and t.filler or "gilded"
+    o.emblem = Emblem.valid(t.emblem) and t.emblem or nil
+    if not o.emblem then o.emblem = legacy and legacy.emblem or "star" end -- looks saved before symbols existed
+    o.mascot = Emblem.valid(t.mascot) and t.mascot or o.emblem
+    o.radius = math.max(0, math.min(40, tonumber(t.radius) or 10))
+    o.spines = {}
+    if type(t.spines) == "table" then
+        for _, c in ipairs(t.spines) do if Theme.isHex(c) and #o.spines < 24 then o.spines[#o.spines + 1] = c end end
+    end
+    if #o.spines == 0 then o.spines = copy(base.spines) end
+    for _, k in ipairs({ "font", "title_font", "wallpaper" }) do
+        if type(t[k]) == "string" and t[k] ~= "" then o[k] = t[k] end
+    end
+    o.font_scale = math.max(70, math.min(150, tonumber(t.font_scale) or 100))
+    -- fonts: nil = the style's, "ui" = KOReader's, "bundled:x.ttf" or a path. wallpaper: nil = the style's, "none" or a path.
+    if o.style then
+        local b = Theme.byStyle(o.style)
+        o.style_title, o.style_font, o.style_wall = b.style_title, b.style_font, b.style_wall
+    end
+    -- text drawn straight on the background
+    o.on_bg = math.abs(Theme.lum(o.text) - Theme.lum(o.bg)) >= 90 and o.text or o.card
+    o.wallpaper_fade = math.max(0, math.min(90, tonumber(t.wallpaper_fade) or 0))
+    return o
+end
+
+function Theme.wallpaperPath(t)
+    if t.wallpaper == "none" then return nil end
+    if t.wallpaper then return t.wallpaper end
+    return t.style_wall and Theme.dir .. "/wallpapers/" .. t.style_wall
+end
+-- Returns a font path (nil for KOReader's own), its size factor and its bold: a path, true (thicken it) or false.
+function Theme.fontFor(t, title)
+    local v
+    if title then v = t.title_font or t.style_title and "bundled:" .. t.style_title or t.font
+    else v = t.font or t.style_font and "bundled:" .. t.style_font end
+    if not v or v == "ui" then return nil, 1, true end
+    local file = v:match("^bundled:(.*)$")
+    if not file then return v, 1, true end
+    local f = Theme.FONTS[file]
+    if not f then return nil, 1, true end
+    local bold = f.bold
+    if bold == nil then bold = true elseif bold then bold = Theme.dir .. "/fonts/" .. bold end
+    return Theme.dir .. "/fonts/" .. file, f.k, bold
+end
+function Theme.fontName(t, title)
+    local v = title and t.title_font or not title and t.font or nil
+    if v == "ui" then return "KOReader's font" end
+    local file = v and v:match("^bundled:(.*)$")
+    if file and Theme.FONTS[file] then return Theme.FONTS[file].name end
+    if v then return (v:gsub(".*/", ""):gsub("%.%w+$", "")) end
+    local own = title and t.style_title or not title and t.style_font or nil
+    return own and Theme.FONTS[own].name .. " (theme)" or "KOReader's font"
+end
+
+function Theme.rgb(hex)
+    return tonumber(hex:sub(2, 3), 16), tonumber(hex:sub(4, 5), 16), tonumber(hex:sub(6, 7), 16)
+end
+function Theme.lum(hex)
+    local r, g, b = Theme.rgb(hex)
+    return 0.299 * r + 0.587 * g + 0.114 * b
+end
+function Theme.resolve(t, k)
+    if t[k] then return t[k] end
+    if k == "btn" or k == "heading" then return t.accent end
+    if k == "btn_text" then return Theme.on(Theme.resolve(t, "btn")) end
+    if k == "menu" then return t.card end
+    if k == "menu_text" then
+        local bg = Theme.resolve(t, "menu")
+        return math.abs(Theme.lum(t.text) - Theme.lum(bg)) >= 90 and t.text or Theme.on(bg)
+    end
+end
+-- Text color that stays readable on a spine or button.
+function Theme.on(hex) return Theme.lum(hex) > 140 and "#2A1E1E" or "#FFFFFF" end
+function Theme.mix(a, b, t)
+    local r1, g1, b1 = Theme.rgb(a)
+    local r2, g2, b2 = Theme.rgb(b)
+    local function m(x, y) return math.floor(x + (y - x) * t + 0.5) end
+    return string.format("#%02X%02X%02X", m(r1, r2), m(g1, g2), m(b1, b2))
+end
+
+return Theme
