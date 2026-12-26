@@ -1,4 +1,4 @@
-# MoodyShelf 0.6.2
+# MoodyShelf 0.9.2
 
 A customizable reading dashboard for KOReader. Works on its own, or alongside Simple UI.
 
@@ -22,6 +22,17 @@ Replace the old `moodyshelf.koplugin` folder with this one and restart. Your set
 - Tap a book to open it. Long-press for stars, TBR, did not finish, favorite, genres, moods, spine or cover, and removal.
 - Tap Today's goal to change the daily goal (30 minutes to start with).
 - To leave: tap Close, or swipe down in the middle of the screen. It asks first.
+- Home is a picture in every theme, drawn from your own reading:
+  - Medieval Dragon: a manuscript page. The dragon's fire reaches the castle when you meet today's goal.
+  - Coquette: a scrapbook. The bow slides along its ribbon as you read; pearls are today's goal.
+  - Night Owl: the moon fills with your book, windows light up for today's goal, and your week is a constellation.
+  - Academic: a library card, with a pencil on the ruler at your page and a date stamp for each reading day.
+  - Cottagecore: a snail on the garden path to the cottage, with a flower bed for today's goal.
+  - Dark Romance: the wine is what's left of your book, and the candles are today's goal.
+  - Antique Rose: Lady Marginalia's society papers. A rose opens for every twentieth of the book; three teacups are today's goal.
+  - Plain Paper: the front page of The Moody Shelf.
+- Tap the book, the goal or the next read in a picture to use it. Pick or write what it says when you meet your goal under Theme. Extra widgets on Home follow on the next page. Prefer plain cards on every page? Choose Theme > Pages look like > Simple cards.
+- Today, Month, About you and Bookshelf belong to the same world: every theme has its own paper, day marks, charts, badges and shelves. Which widgets you show, and their order and size, still count.
 - Long-press the dashboard anywhere that isn't a book to open Settings: every option from the menu, on one page. Long-press a book for that book's options.
 - In menus, swipe up or down along the right edge to refresh the screen. An edge you gave to brightness or warmth in KOReader's gesture settings keeps doing that. To turn this off: Tools > MoodyShelf > Library.
 - On About you, tap Most-read genres to see which books are in each genre.
@@ -59,4 +70,4 @@ Only include fonts and pictures you are allowed to share.
 Delete the `moodyshelf.koplugin` folder and restart. The error details are in `.adds/koreader/crash.log`.
 
 License: AGPL-3.0. The wallpapers and symbols are original artwork made for MoodyShelf.
-The bundled fonts are free to share under the SIL Open Font License; their licenses are in `fonts/`.
+The bundled fonts are free to share under the SIL Open Font License, except Special Elite, which is under the Apache License 2.0; their licenses are in `fonts/`.

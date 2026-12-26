@@ -5,18 +5,28 @@ A cozy, customizable reading dashboard for [KOReader](https://github.com/koreade
 ![Eight themes](screenshots/themes.png)
 
 ## What it does
-- **Home:** date and time, your current read, today's minutes and pages, your daily goal, and a next read picked from the unread books on your device.
+- **Home:** a picture drawn from your own reading: your current book, today's minutes and daily goal, and a next read picked from the unread books on your device.
 - **Today:** a weekly tracker, rewards, badges and streaks.
 - **Month:** a calendar filled with the covers you read, plus books finished, pages and time.
 - **About you:** a reader profile that changes with your taste, goals, genres, authors and favorites. Tap Most-read genres to see the books behind each one.
 - **Bookshelf:** spines, covers or a mix, with TBR, favorites, did not finish and star ratings.
-- **Eight themes:** Medieval Dragon, Coquette, Night Owl, Academic, Cottagecore, Dark Romance, Antique Rose and Plain Paper. Each has its own fonts, wallpaper, symbols and progress bars.
+- **Eight themes:** Medieval Dragon, Coquette, Night Owl, Academic, Cottagecore, Dark Romance, Antique Rose and Plain Paper. Each is its own world on all five tabs, with its own artwork, page layout, fonts, day marks, badges and shelves.
 
-![Home, Today and Month](screenshots/tabs-1.png)
-![About you and Bookshelf](screenshots/tabs-2.png)
+### What the pictures tell you
+- **Medieval Dragon:** the dragon's fire reaches the castle when you meet today's goal.
+- **Coquette:** the bow slides along its ribbon as you read; pearls are today's goal.
+- **Night Owl:** the moon fills with your book, and your week is a constellation.
+- **Academic:** the pencil on the ruler is your page, with a date stamp for each reading day.
+- **Cottagecore:** a snail walks the garden path as you read; the flower bed is today's goal.
+- **Dark Romance:** the wine is what's left of your book, and the candles are today's goal.
+- **Antique Rose:** a rose opens for every twentieth of the book; three teacups are today's goal.
+- **Plain Paper:** the front page of The Moody Shelf.
+
+![Today and Month in four themes](screenshots/tabs-1.png)
+![About you and Bookshelf in four themes](screenshots/tabs-2.png)
 
 ## Make it yours
-Choose and arrange the widgets on each tab, swap fonts and wallpaper, and change the color of nearly everything. You can save your look as a theme and share it.
+Choose and arrange the widgets on each tab, swap fonts and wallpaper, and change the color of nearly everything. You can save your look as a theme and share it. Prefer plain cards on every page? Choose Theme > Pages look like > Simple cards.
 
 ![Genres, settings, colors and the color picker](screenshots/customize.png)
 
@@ -66,12 +76,12 @@ Only include fonts and pictures you are allowed to share.
 - Simple UI wears your MoodyShelf theme: its wallpaper, colors, bars, widgets and font follow whichever theme you pick. Restart KOReader once after a font change to see it everywhere.
 - Your earlier Simple UI look is saved. To get it back, turn off Tools > MoodyShelf > Theme > "Dress Simple UI in my theme". Turn off both settings before removing MoodyShelf.
 
-![MoodyShelf's options in Simple UI's long-press window](screenshots/simple-ui.png)
+![MoodyShelf as Simple UI's home screen](screenshots/simple-ui.png)
 
 ## If something goes wrong
 Delete the `moodyshelf.koplugin` folder and restart. To report a problem, open an [issue](https://github.com/brinal1/MoodyShelf/issues) and describe what you tapped. The error details are in `.adds/koreader/crash.log`.
 
 ## License
-[AGPL-3.0](LICENSE). The wallpapers and symbols are original artwork made for MoodyShelf. The bundled fonts are under the SIL Open Font License; their licenses are in [`moodyshelf.koplugin/fonts`](moodyshelf.koplugin/fonts).
+[AGPL-3.0](LICENSE). The wallpapers and symbols are original artwork made for MoodyShelf. The bundled fonts are under the SIL Open Font License, except Special Elite, which is under the Apache License 2.0; their licenses are in [`moodyshelf.koplugin/fonts`](moodyshelf.koplugin/fonts).
 
 The books and covers in the screenshots are made up.

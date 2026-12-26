@@ -29,6 +29,13 @@ Theme.FONTS = {
     ["Fondamento-Regular.ttf"] = { name = "Fondamento", k = 1.04 },
     ["AveriaSerifLibre-Regular.ttf"] = { name = "Averia Serif", k = 0.98, bold = "AveriaSerifLibre-Bold.ttf" },
     ["Metamorphous-Regular.ttf"] = { name = "Metamorphous", k = 0.84 },
+    ["Cinzel-Medium.ttf"] = { name = "Cinzel", k = 1.0, bold = "Cinzel-Bold.ttf" },
+    ["CormorantGaramond-SemiBoldItalic.ttf"] = { name = "Cormorant Italic", k = 1.0, bold = "CormorantGaramond-BoldItalic.ttf" },
+    ["Caveat-Medium.ttf"] = { name = "Caveat", k = 1.1, bold = "Caveat-Bold.ttf" },
+    ["IMFePIrm28P.ttf"] = { name = "IM Fell Pica", k = 1.06 },
+    ["IMFePIit28P.ttf"] = { name = "IM Fell Pica Italic", k = 1.06 },
+    ["PinyonScript-Regular.ttf"] = { name = "Pinyon Script", k = 1.15 },
+    ["SpecialElite-Regular.ttf"] = { name = "Special Elite", k = 0.94 },
     ["Spectral-Medium.ttf"] = { name = "Spectral", k = 1.02, bold = "Spectral-Bold.ttf" },
 }
 
@@ -62,7 +69,7 @@ Theme.builtin = {
       spines = { "#B4503A", "#6E8B50", "#E9C46A", "#F2B8A8", "#8C5A42", "#A9BF8A", "#C9A6D6", "#F6EBD3" } },
     { style = "gothic", name = "Dark Romance", bg = "#170D13", card = "#291820", border = "#9A6B45", text = "#F2E4DC", muted = "#C4A9A6", accent = "#E0566E", accent2 = "#7D8F66", accent3 = "#C79A5B", earned = "#E0566E", gold = "#D9AE62",
       frame = "corners", radius = 2, pattern = "none", emblem = "rose", mascot = "rose", filler = "thorns", bar = "style", card_style = "filled",
-      style_title = "Metamorphous-Regular.ttf", style_font = "Spectral-Medium.ttf", style_wall = "darkromance.png",
+      style_title = "Cinzel-Medium.ttf", style_font = "Spectral-Medium.ttf", style_wall = "darkromance.png",
       spines = { "#7A1830", "#2A2A30", "#4A2238", "#9E1F3A", "#5A4632", "#3B4A3E", "#C2A08A", "#1F1820" } },
     { style = "rose", name = "Antique Rose", bg = "#F6EEE3", card = "#FFFBF4", border = "#B08D3C", text = "#3E2B2B", muted = "#80695F", accent = "#B8566B", accent2 = "#6F8A5B", accent3 = "#B08D3C", earned = "#B8566B", gold = "#B08D3C",
       frame = "double", radius = 10, pattern = "none", emblem = "rose", mascot = "rose", filler = "gilded", bar = "style", card_style = "filled",

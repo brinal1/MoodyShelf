@@ -54,10 +54,14 @@ function Shelf.cover(c, b, x, y, w, h, o)
         c:rect(x, y, w, h, bg)
         local pad = S(4)
         c:border(x + pad, y + pad, w - 2 * pad, h - 2 * pad, 1, 0, Theme.mix(bg, on, 0.5))
-        local size = math.max(7, math.min(13, math.floor(w / S(1) / 8)))
-        local used = c:paragraph(b.title, x + 2 * pad, y + math.floor(h * 0.16), w - 4 * pad, 4, { size = size, color = on, title = true, align = "center", bold = true })
-        if h > S(70) and b.authors and b.authors[1] and used < h * 0.6 then
-            c:text(b.authors[1], x + 2 * pad, y + h - S(12) - 2 * pad, { size = math.max(6, size - 3), color = on, align = "center", w = w - 4 * pad })
+        if w < S(46) then
+            c:emblem(x + w / 2, y + h / 2, w * 0.24, { color = on, color2 = on, detail = bg })
+        else
+            local size = math.max(7, math.min(13, math.floor(w / S(1) / 8)))
+            local used = c:paragraph(b.title, x + 2 * pad, y + math.floor(h * 0.16), w - 4 * pad, 4, { size = size, color = on, title = true, align = "center", bold = true })
+            if h > S(70) and b.authors and b.authors[1] and used < h * 0.6 then
+                c:text(b.authors[1], x + 2 * pad, y + h - S(12) - 2 * pad, { size = math.max(6, size - 3), color = on, align = "center", w = w - 4 * pad })
+            end
         end
     end
     c:border(x, y, w, h, 1, 0, Theme.mix(c.theme.text, c.theme.card, 0.4))
@@ -140,7 +144,8 @@ function Shelf.pack(books, w, row_h, rows_per_page)
     return pages
 end
 
-function Shelf.drawRow(c, row, x, y, w, h)
+-- plank: draws the board itself; otherwise a plain one in the theme's border color.
+function Shelf.drawRow(c, row, x, y, w, h, plank)
     local base = y + h
     local cx = x
     for _, it in ipairs(row or {}) do
@@ -152,6 +157,7 @@ function Shelf.drawRow(c, row, x, y, w, h)
         end
         cx = cx + it.w + S(3)
     end
+    if plank then return plank() end
     local wood = c.theme.border
     c:rect(x - S(6), base, w + S(12), S(7), wood)
     c:rect(x - S(6), base, w + S(12), S(1), Theme.mix(wood, "#FFFFFF", 0.45))

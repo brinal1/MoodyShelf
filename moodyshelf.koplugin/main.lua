@@ -25,6 +25,7 @@ function MoodyShelf:init()
         UIManager:unschedule(MoodyShelf.dress)
         UIManager:scheduleIn(0.5, MoodyShelf.dress)
     end
+    if self.ui.document then Home.rest() end
     -- As early as possible: Simple UI builds its home screen right after the plugins start.
     pcall(function() require("ms_tint").install() end)
     pcall(function() require("ms_edge").install() end)
@@ -70,7 +71,22 @@ Home.on_loaded = offerScan
 
 -- Simple UI follows the style, when it is installed.
 function MoodyShelf.dress()
+    if not Bridge.needed() then return end
+    -- Changing Simple UI takes a few seconds in which taps wait. So not while someone is
+    -- still choosing, but once, when the lists are closed, and with a word about it.
+    if (require("ms_page").open_count or 0) > 0 then
+        UIManager:unschedule(MoodyShelf.dress)
+        UIManager:scheduleIn(0.4, MoodyShelf.dress)
+        return
+    end
+    local wait
+    if started then
+        wait = InfoMessage:new{ text = _("Putting up your theme…") }
+        UIManager:show(wait)
+        UIManager:forceRePaint()
+    end
     local ok, changed, first = pcall(Bridge.syncIfNeeded)
+    if wait then UIManager:close(wait) end
     if not ok then logger.warn("MoodyShelf: Simple UI style:", changed) return end
     if not changed then return end
     if first then

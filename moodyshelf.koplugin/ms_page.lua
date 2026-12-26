@@ -16,7 +16,7 @@ local Store = require("ms_store")
 local Theme = require("ms_theme")
 local S = Canvas.S
 
-local Page = InputContainer:extend{ name = "moodyshelf_page", covers_fullscreen = true, title = "", rows = nil, page = 1, on_close = nil }
+local Page = InputContainer:extend{ name = "moodyshelf_page", open_count = 0, covers_fullscreen = true, title = "", rows = nil, page = 1, on_close = nil }
 
 function Page:init()
     self.dimen = Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() }
@@ -167,9 +167,10 @@ function Page:onSwipe(_, ges)
 end
 function Page:onNextPage() if self.page < (self.pages or 1) then self.page = self.page + 1; self:update() end return true end
 function Page:onPrevPage() if self.page > 1 then self.page = self.page - 1; self:update() end return true end
-function Page:onShow() UIManager:setDirty(self, "flashui", nil, true) return true end
+function Page:onShow() Page.open_count = (Page.open_count or 0) + 1; UIManager:setDirty(self, "flashui", nil, true) return true end
 function Page:onClose() UIManager:close(self) return true end
 function Page:onCloseWidget()
+    Page.open_count = math.max(0, (Page.open_count or 1) - 1)
     self:drop()
     UIManager:setDirty(nil, "ui")
     if self.on_close then self.on_close() end

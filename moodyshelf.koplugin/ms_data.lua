@@ -304,6 +304,7 @@ function Data.load()
     end
     Data.day_books = day_books
     Data.dirty = false
+    Data.loads = (Data.loads or 0) + 1
     Data.resummarize()
     return Data
 end

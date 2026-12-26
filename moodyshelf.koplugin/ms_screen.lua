@@ -11,6 +11,7 @@ local Screen = Device.screen
 
 local Canvas = require("ms_canvas")
 local Data = require("ms_data")
+local Scene = require("ms_scene")
 local Shelf = require("ms_shelf")
 local Store = require("ms_store")
 local Theme = require("ms_theme")
@@ -220,11 +221,15 @@ for _, k in ipairs({ 0.95, 0.9, 0.86, 0.82 }) do FITS[#FITS + 1] = { tight = tru
 for _, k in ipairs({ 0.95, 0.9, 0.86, 0.82, 0.78, 0.74 }) do FITS[#FITS + 1] = { tight = true, dense = true, packed = true, slim = true, k = k } end
 
 function Dash:drawCards(c, top, bottom)
-    local ok, err = xpcall(function() self:placeCards(c, top, bottom) end, debug.traceback)
-    Canvas.k, W.dense, W.slim = 1, false, false
+    -- the picture on Home is page 1; the widgets it doesn't tell come after it
+    local base = Scene.on(self) and 1 or 0
+    W.skip = base > 0 and Scene.TELLS or nil
+    if base > 0 then bottom = bottom - self:pagerH() end
+    local ok, err = xpcall(function() self:placeCards(c, top, bottom, base) end, debug.traceback)
+    Canvas.k, W.dense, W.slim, W.skip = 1, false, false, nil
     if not ok then error(err, 0) end
 end
-function Dash:placeCards(c, top, bottom)
+function Dash:placeCards(c, top, bottom, base)
     local m, gap = S(12), S(8)
     local w = self.body.dimen.w - 2 * m
     local function layout(fit)
@@ -267,7 +272,7 @@ function Dash:placeCards(c, top, bottom)
         end
         if #pages > 1 then -- too much for one screen: comfortable pages, with arrows
             Canvas.k = 1
-            bottom = bottom - self:pagerH()
+            if base == 0 then bottom = bottom - self:pagerH() end
             pages = layout(FITS[2])
             if one and #pages > 2 then -- fewer pages if cards can go side by side
                 local packed = layout(FITS[5])
@@ -275,14 +280,14 @@ function Dash:placeCards(c, top, bottom)
             end
         end
     end
-    self.pages = math.max(1, #pages)
+    self.pages = base + math.max(1, #pages)
     self.page = math.min(self.page, self.pages)
     if #pages == 0 then
         W.frame(c, m, top + S(24), w, S(110))
         c:paragraph("This tab has no widgets yet. Long-press the screen and choose Widgets to add some.", m + S(20), top + S(40), w - S(40), 3, { size = 15, align = "center" })
         return
     end
-    local shown, total = pages[self.page], -gap
+    local shown, total = pages[self.page - base], -gap
     local paged = self.pages > 1
     for _, r in ipairs(shown) do total = total + r.h + gap end
     -- share a little leftover height between the cards
@@ -371,6 +376,16 @@ function Dash:render(bbtype)
     local c = Canvas.new(body.cache, Store.theme())
     c.app = self
     self.canvas = c
+    if Scene.on(self) then
+        local more = Scene.hasMore()
+        if not more then self.page = 1 end
+        if self.page == 1 and Scene.render(self, c) then
+            self.pages = more and math.max(2, self.pages or 2) or 1
+            return
+        end
+    end
+    local Tabs = require("ms_tabs")
+    if Tabs.on(self) and (self.tab ~= "home" or Scene.on(self)) and Tabs.render(self, c) then return end
     self:wallpaper(c)
     local top, bottom = self:headerH(c) + S(8), body.dimen.h - self:footerH(c) - S(6)
     if self.tab == "shelf" then self:drawShelf(c, top, bottom) else self:drawCards(c, top, bottom) end
@@ -391,8 +406,11 @@ function Dash:onTick()
     if not self.clock_at or not self.body.cache or UIManager:getTopmostVisibleWidget() ~= self then return end
     local a = self.clock_at
     self.body.cache:blitFrom(self.clock_bg, a.x, a.y, 0, 0, a.w, a.h)
-    W.redraw(self.canvas, "clock", a)
+    self:redrawClock(a)
     UIManager:setDirty(self, "ui", Geom:new{ x = self.body.at_x + a.x, y = self.body.at_y + a.y, w = a.w, h = a.h })
+end
+function Dash:redrawClock(a)
+    if self.canvas.pen then Scene.clock(self, self.canvas) else W.redraw(self.canvas, "clock", a) end
 end
 function Dash:onResume()
     UIManager:unschedule(self.tick)
@@ -501,6 +519,7 @@ function Dash:onCloseWidget()
     self.body:drop()
     self:dropClock()
     if self.wall then self.wall:free(); self.wall = nil; self.wall_id = nil end
+    Scene.free(self)
     Shelf.freeCovers()
     if Dash.instance == self then Dash.instance = nil end
     UIManager:setDirty(nil, "full")

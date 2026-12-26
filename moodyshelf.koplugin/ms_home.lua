@@ -63,6 +63,8 @@ function View:openBook(b)
     if not b.file then return self:bookOptions(b) end
     self.actions.open(fileManager(), b.file)
 end
+-- While a book is open only the page itself is kept, not the art it was made of.
+function Home.rest() if view then require("ms_scene").free(view); if view.wall then view.wall:free(); view.wall, view.wall_id = nil, nil end end end
 function View:onAskClose() return true end
 function View:onClose() return true end
 
@@ -78,6 +80,27 @@ function View:wallpaper(c)
     end
 end
 
+-- What the drawn page depends on, apart from its size.
+local function state(v)
+    return table.concat({ Store.changes or 0, Data.loads or 0, os.date("%Y-%m-%d"), v.tab, v.page, v.month, v.filter, tostring(Store.theme().wallpaper), tostring(_G.G_reader_settings and G_reader_settings:isTrue("night_mode")) }, "|")
+end
+function View:render(bbtype)
+    Dash.render(self, bbtype)
+    self.drawn = state(self)
+end
+-- Simple UI builds its home screen anew each time it shows it. Drawing ours again is only
+-- needed when something changed; over Simple UI's own picture it always is.
+function View:keep()
+    if self.body.cache and not self.over_picture and self.drawn == state(self) then
+        if self.clock_at then self:setClock() end
+    else self.body:drop() end
+end
+function View:setClock()
+    local a = self.clock_at
+    self.body.cache:blitFrom(self.clock_bg, a.x, a.y, 0, 0, a.w, a.h)
+    self:redrawClock(a)
+end
+
 function View:onTick()
     if not self.on_screen then return end
     self:schedule()
@@ -86,8 +109,7 @@ function View:onTick()
     if self.day ~= os.date("%d") then self.day = os.date("%d"); if mine then return self:reload() end end
     local a = self.clock_at
     if not mine or not a or not self.body.cache then return end
-    self.body.cache:blitFrom(self.clock_bg, a.x, a.y, 0, 0, a.w, a.h)
-    W.redraw(self.canvas, "clock", a)
+    self:setClock()
     UIManager:setDirty(top, "ui", Geom:new{ x = self.body.at_x + a.x, y = self.body.at_y + a.y, w = a.w, h = a.h })
 end
 
@@ -195,7 +217,7 @@ function Home.module()
         is_book_mod = true, has_covers = true, owns_chrome = true }
     function m.build(w, ctx)
         local h, gap = pageHeight(ctx)
-        Home.view().body:drop()
+        Home.view():keep()
         return Page:new{ width = math.floor(w), height = h, gap = gap }
     end
     function m.getHeight(ctx) return (pageHeight(ctx)) end

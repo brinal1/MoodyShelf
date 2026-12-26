@@ -55,6 +55,17 @@ function Store.init()
     Store.s = LuaSettings:open(dir .. "/settings.lua")
     Store.books = LuaSettings:open(dir .. "/books.lua")   -- what the reader set by hand
     Store.imports = LuaSettings:open(dir .. "/imported.lua")
+    -- counts changes, so that a page already drawn can be shown again as long as nothing did
+    Store.changes = 0
+    for _, s in ipairs({ Store.s, Store.books }) do
+        for _, name in ipairs({ "saveSetting", "delSetting" }) do
+            local original = s[name]
+            s[name] = function(self, key, ...)
+                if not (type(key) == "string" and key:match("^sui_")) then Store.changes = Store.changes + 1 end
+                return original(self, key, ...)
+            end
+        end
+    end
     -- 0.1 had a single page of cards, which is now "About you"
     local old = Store.s:readSetting("layout")
     if old then Store.s:saveSetting("layout_about", old); Store.s:delSetting("layout"); Store.s:flush() end
@@ -94,6 +105,20 @@ function Store.layout(tab)
         if not seen[w.id] then out[#out + 1] = { id = w.id, on = false, size = HALF[w.id] and "half" or "full" } end
     end
     return out
+end
+-- True while a tab still has its usual widgets in their usual order and size, even if some are off.
+function Store.usual(tab)
+    local l = Store.s:readSetting("layout_" .. tab)
+    if not l then return true end
+    local at, i = {}, 0
+    for n, id in ipairs(DEFAULT_LAYOUT[tab]) do at[id] = n end
+    for _, w in ipairs(l) do
+        if w.on then
+            if not at[w.id] or at[w.id] < i or w.size ~= (HALF[w.id] and "half" or "full") then return false end
+            i = at[w.id]
+        end
+    end
+    return true
 end
 function Store.setLayout(tab, l) Store.set("layout_" .. tab, l) end
 function Store.widgetName(id) for _, w in ipairs(Store.WIDGETS) do if w.id == id then return w.name end end end

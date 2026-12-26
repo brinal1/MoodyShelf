@@ -179,9 +179,11 @@ function Bridge.restore()
 end
 
 -- Only when the style has changed, so later tweaks made in Simple UI are left alone.
+function Bridge.needed()
+    return Store.get("sui_match", true) and Bridge.available() and Store.get("sui_signature") ~= signature(Store.theme())
+end
 function Bridge.syncIfNeeded()
-    if not Store.get("sui_match", true) or not Bridge.available() then return false end
-    if Store.get("sui_signature") == signature(Store.theme()) then return false end
+    if not Bridge.needed() then return false end
     return Bridge.sync()
 end
 

@@ -589,6 +589,22 @@ local function sections(app)
             { text = "Color KOReader's menu to match", mandatory = yes("menu_match", true), callback = function() Store.set("menu_match", not Store.get("menu_match", true)); update(); UIManager:setDirty("all", "ui") end },
             { text = "Fonts, wallpaper, symbols and widget look", callback = function() look(app) end },
         }
+        local Scene = require("ms_scene")
+        if Scene.has(Store.theme()) then
+            table.insert(items, 2, { text = "Pages look like", mandatory = Scene.wanted() and "The theme's art" or "Simple cards", callback = function()
+                choose("Pages look like", { { true, "The theme's own art" }, { false, "Simple cards" } }, Scene.wanted(), function(v)
+                    Scene.broken, require("ms_tabs").broken = nil, nil
+                    Store.set("home_scene", v); app.page = 1; app:refresh(true); update() end) end })
+            table.insert(items, 3, { text = "When I meet my daily goal, say", mandatory = Scene.line() or "Nothing", callback = function()
+                local o = {}
+                for _, l in ipairs(Scene.lines()) do o[#o + 1] = { l, l } end
+                o[#o + 1] = { "own", "Write my own…" }; o[#o + 1] = { "", "Nothing: keep showing the title" }
+                local function set(v) Scene.setLine(v); app:refresh(); update() end
+                choose("When I meet my daily goal, say", o, Scene.line() or "", function(v)
+                    if v ~= "own" then return set(v) end
+                    ask("Your own words", Scene.line() or "", Scene.lines()[1], function(s) if s == "" then return false end; set(s:sub(1, 60)) end)
+                end) end })
+        end
         local Bridge = require("ms_simpleui")
         if Bridge.available() then
             local Home = require("ms_home")

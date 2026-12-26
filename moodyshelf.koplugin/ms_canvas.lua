@@ -45,7 +45,7 @@ local function corner(i, r) -- inset of row i (0-based) inside a corner of radiu
 end
 function Canvas:rrect(x, y, w, h, r, hex)
     x, y, w, h = math.floor(x), math.floor(y), math.floor(w), math.floor(h)
-    r = math.min(r or 0, math.floor(w / 2), math.floor(h / 2))
+    r = math.floor(math.min(r or 0, w / 2, h / 2))
     for i = 0, r - 1 do
         local d = corner(i, r)
         self:rect(x + d, y + i, w - 2 * d, 1, hex)
@@ -55,7 +55,7 @@ function Canvas:rrect(x, y, w, h, r, hex)
 end
 function Canvas:border(x, y, w, h, bw, r, hex)
     x, y, w, h = math.floor(x), math.floor(y), math.floor(w), math.floor(h)
-    r = math.min(r or 0, math.floor(w / 2), math.floor(h / 2))
+    r = math.floor(math.min(r or 0, w / 2, h / 2))
     local ri = math.max(0, r - bw)
     for i = 0, math.max(r, bw) - 1 do
         local d = i < r and corner(i, r) or 0
@@ -165,27 +165,39 @@ function Canvas:measure(str, size, o)
     return sz.w, sz.h
 end
 
+-- From the top of a line of text down to its baseline.
+function Canvas:ascent(size, o)
+    local face, bold = self:face(size, o and o.title, o and o.bold)
+    local t = TextWidget:new{ text = "Ag", face = face, bold = bold, padding = 0 }
+    local b = t:getBaseline()
+    t:free()
+    return b
+end
+
 -- TextWidget can only blend gray, so draw it into a mask and color the mask.
 local function textMask(self, str, size, o, max_w)
     local face, bold = self:face(size, o.title, o.bold)
     local t = TextWidget:new{ text = str, face = face, bold = bold, padding = 0, max_width = max_w and math.floor(max_w), fgcolor = BB.COLOR_WHITE }
     local sz = t:getSize()
     if sz.w <= 0 or sz.h <= 0 then t:free(); return nil, 0, 0 end
-    local mask = BB.new(sz.w, sz.h) -- 8-bit gray
+    local pad = math.ceil(sz.h * 0.22) -- slanted letters reach past their own width
+    local mask = BB.new(sz.w + 2 * pad, sz.h) -- 8-bit gray
     mask:fill(BB.COLOR_BLACK)
-    t:paintTo(mask, 0, 0)
+    t:paintTo(mask, pad, 0)
     t:free()
-    return mask, sz.w, sz.h
+    return mask, sz.w, sz.h, pad
 end
 
 -- o: size, color, bold, title, align ("left"|"center"|"right"), w (max width)
 function Canvas:text(str, x, y, o)
     str = tostring(str or "")
     if str == "" then return 0, 0 end
-    local mask, w, h = textMask(self, str, o.size, o, o.w)
+    local mask, w, h, pad = textMask(self, str, o.size, o, o.w)
     if not mask then return 0, 0 end
     if o.align == "center" then x = x + ((o.w or w) - w) / 2 elseif o.align == "right" then x = x + (o.w or w) - w end
-    self.bb:colorblitFromRGB32(mask, math.floor(x), math.floor(y), 0, 0, w, h, rgb(o.color or self.theme.text))
+    x, y = math.floor(x) - pad, math.floor(y)
+    local skip = math.max(0, -x)
+    self.bb:colorblitFromRGB32(mask, x + skip, y, skip, 0, w + 2 * pad - skip, h, rgb(o.color or self.theme.text))
     mask:free()
     return w, h
 end
@@ -219,13 +231,13 @@ function Canvas:paragraph(str, x, y, w, max_lines, o)
 end
 -- Text running down a spine, centered in the box.
 function Canvas:vtext(str, x, y, w, h, o)
-    local mask, tw, th = textMask(self, str, o.size, o, h)
+    local mask, tw, th, pad = textMask(self, str, o.size, o, h)
     if not mask then return end
     local rot = mask:rotatedCopy(270)
     mask:free()
-    local dx, dy = math.floor(x + (w - th) / 2), math.floor(o.top and y or y + (h - tw) / 2)
+    local dx, dy = math.floor(x + (w - th) / 2), math.floor(o.top and y or y + (h - tw) / 2) - pad
     local off = math.max(0, math.floor((th - w) / 2))
-    self.bb:colorblitFromRGB32(rot, math.max(math.floor(x), dx), dy, off, 0, math.min(th, math.floor(w)), tw, rgb(o.color))
+    self.bb:colorblitFromRGB32(rot, math.max(math.floor(x), dx), dy, off, 0, math.min(th, math.floor(w)), tw + 2 * pad, rgb(o.color))
     rot:free()
 end
 

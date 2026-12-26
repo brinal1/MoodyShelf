@@ -840,7 +840,7 @@ W.shelf = {
 function W.rows(tab)
     local rows, pending = {}, nil
     for _, l in ipairs(Store.layout(tab)) do
-        if l.on and W[l.id] then
+        if l.on and W[l.id] and not (W.skip and W.skip[l.id]) then
             if l.size == "half" then
                 if pending then rows[#rows + 1] = { pending, l.id }; pending = nil else pending = l.id end
             else
