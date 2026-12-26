@@ -1,3 +1,5 @@
+MoodyShelf is free! If you love it and want to say thanks, you can [buy me a coffee](https://buymeacoffee.com/WarmedbySabrina) ☕
+
 # MoodyShelf
 
 A cozy, customizable reading dashboard for [KOReader](https://github.com/koreader/koreader). It works on its own or with the Simple UI plugin.
