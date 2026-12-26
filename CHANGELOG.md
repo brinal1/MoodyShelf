@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.3
+- Three new black and white themes: The Receipt, Case File and The Brigand's Map, on all five tabs.
+
 ## 0.9.2
 - The other seven themes are larger inside Simple UI too: pages use the full width, the tabs have larger names, and About you is spread over two pages.
 

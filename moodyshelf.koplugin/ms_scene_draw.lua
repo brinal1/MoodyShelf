@@ -125,6 +125,7 @@ function M.begin(app, c, Scene, slot, back, page)
         a.map = map
         if page then
             if t.wallpaper then require("ms_screen").wallpaper(app, c)
+            elseif def.paper then c:rect(0, 0, W, H, t.bg)
             else
                 local img = kit.layer(back, k, map, t.style)
                 local x, y = math.floor(ox - 160 * k + 0.5), math.floor(oy - 40 * k + 0.5)

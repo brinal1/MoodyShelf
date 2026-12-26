@@ -36,6 +36,7 @@ Theme.FONTS = {
     ["IMFePIit28P.ttf"] = { name = "IM Fell Pica Italic", k = 1.06 },
     ["PinyonScript-Regular.ttf"] = { name = "Pinyon Script", k = 1.15 },
     ["SpecialElite-Regular.ttf"] = { name = "Special Elite", k = 0.94 },
+    ["CourierPrime-Regular.ttf"] = { name = "Courier Prime", k = 0.96, bold = "CourierPrime-Bold.ttf" },
     ["Spectral-Medium.ttf"] = { name = "Spectral", k = 1.02, bold = "Spectral-Bold.ttf" },
 }
 
@@ -79,6 +80,18 @@ Theme.builtin = {
       frame = "single", radius = 0, pattern = "none", emblem = "star", mascot = "star", filler = "gilded", bar = "ribbon", card_style = "filled",
       style_title = nil, style_font = nil, style_wall = nil,
       spines = { "#222222", "#EEEEEE", "#777777", "#BBBBBB", "#444444", "#DDDDDD", "#999999" } },
+    { style = "receipt", name = "The Receipt", bg = "#FFFFFF", card = "#FFFFFF", border = "#222222", text = "#000000", muted = "#555555", accent = "#222222", accent2 = "#777777", accent3 = "#A0A0A0", earned = "#777777", gold = "#222222",
+      frame = "none", radius = 0, pattern = "none", emblem = "mug", mascot = "mug", filler = "gilded", bar = "style", card_style = "filled",
+      style_title = "CourierPrime-Regular.ttf", style_font = "CourierPrime-Regular.ttf", style_wall = nil,
+      spines = { "#222222", "#EEEEEE", "#777777", "#BBBBBB", "#444444", "#DDDDDD", "#999999" } },
+    { style = "casefile", name = "Case File", bg = "#FFFFFF", card = "#FFFFFF", border = "#222222", text = "#000000", muted = "#555555", accent = "#222222", accent2 = "#777777", accent3 = "#A0A0A0", earned = "#777777", gold = "#222222",
+      frame = "single", radius = 0, pattern = "none", emblem = "book", mascot = "book", filler = "books", bar = "style", card_style = "filled",
+      style_title = "SpecialElite-Regular.ttf", style_font = "SpecialElite-Regular.ttf", style_wall = nil,
+      spines = { "#222222", "#EEEEEE", "#777777", "#BBBBBB", "#444444", "#DDDDDD", "#999999" } },
+    { style = "brigand", name = "The Brigand's Map", bg = "#FFFFFF", card = "#FFFFFF", border = "#222222", text = "#000000", muted = "#555555", accent = "#222222", accent2 = "#777777", accent3 = "#A0A0A0", earned = "#777777", gold = "#222222",
+      frame = "double", radius = 0, pattern = "none", emblem = "gem", mascot = "gem", filler = "gilded", bar = "style", card_style = "filled",
+      style_title = "Almendra-Regular.ttf", style_font = "IMFePIrm28P.ttf", style_wall = nil,
+      spines = { "#222222", "#EEEEEE", "#777777", "#BBBBBB", "#444444", "#DDDDDD", "#999999" } },
 }
 function Theme.byStyle(id) for _, b in ipairs(Theme.builtin) do if b.style == id then return b end end end
 -- names used before 0.3
@@ -110,6 +123,7 @@ local function has(list, v) for _, x in ipairs(list) do if x == v then return tr
 -- Anything missing or malformed in a shared theme falls back to the first built-in one.
 function Theme.sanitize(t)
     t = type(t) == "table" and t or {}
+    if t.style == "spellbook" then t = Theme.byStyle("brigand") end -- a theme of 0.9.3 alone
     local legacy = not t.style and LEGACY[t.name] and Theme.byStyle(LEGACY[t.name])
     if legacy and t.bg == legacy.bg and t.card == legacy.card and t.accent == legacy.accent and t.text == legacy.text then
         -- an untouched built-in look from an earlier version: move to its full style

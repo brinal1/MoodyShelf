@@ -1,4 +1,4 @@
-# MoodyShelf 0.9.2
+# MoodyShelf 0.9.3
 
 A customizable reading dashboard for KOReader. Works on its own, or alongside Simple UI.
 
@@ -31,6 +31,9 @@ Replace the old `moodyshelf.koplugin` folder with this one and restart. Your set
   - Dark Romance: the wine is what's left of your book, and the candles are today's goal.
   - Antique Rose: Lady Marginalia's society papers. A rose opens for every twentieth of the book; three teacups are today's goal.
   - Plain Paper: the front page of The Moody Shelf.
+  - The Receipt: a barcode prints as you read, and today's goal punches a loyalty card.
+  - Case File: a blacked-out witness statement is uncovered as you read, and today's goal is counted in tally marks.
+  - The Brigand's Map: a masked brigand rides from his hideout to the king's vault as you read, your book is on a WANTED poster, and today's goal is a pile of stolen coins.
 - Tap the book, the goal or the next read in a picture to use it. Pick or write what it says when you meet your goal under Theme. Extra widgets on Home follow on the next page. Prefer plain cards on every page? Choose Theme > Pages look like > Simple cards.
 - Today, Month, About you and Bookshelf belong to the same world: every theme has its own paper, day marks, charts, badges and shelves. Which widgets you show, and their order and size, still count.
 - Long-press the dashboard anywhere that isn't a book to open Settings: every option from the menu, on one page. Long-press a book for that book's options.
@@ -48,7 +51,7 @@ Replace the old `moodyshelf.koplugin` folder with this one and restart. Your set
 - If you use KOReader's statistics sync, a sync can bring removed stats back.
 
 ## Themes
-Medieval Dragon, Coquette, Night Owl, Academic, Cottagecore, Dark Romance, Antique Rose, Plain Paper.
+Medieval Dragon, Coquette, Night Owl, Academic, Cottagecore, Dark Romance, Antique Rose, Plain Paper, The Receipt, Case File, The Brigand's Map.
 - Under Theme > Colors you can change the buttons, fonts, menu, widgets and book spines one by one, or go back to the theme's own colors.
 - Pick one under Tools > MoodyShelf > Theme > Choose a theme. It changes the colors, fonts, wallpaper, widget borders, progress bars and symbols.
 - To change just the fonts or wallpaper, use Theme > Fonts, wallpaper, symbols and widgets. Each font can be the theme's own, KOReader's own, any bundled font, or any font on your device.

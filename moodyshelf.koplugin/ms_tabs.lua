@@ -81,6 +81,16 @@ function K:meter(p, x, y, w, frac, color, tip, r)
     elseif m.style == "hatch" then
         p:rect(x, y - h / 2, w, h, self.sheet); p:part("hatch", x, y - h / 2, 0, 0, w, h); p:box(x, y - h / 2, w, h, 2.5, self.ink)
         if frac > 0 then p:rect(x, y - h / 2, w * frac, h, self.ink) end
+    elseif m.style == "bars" then
+        require("ms_papers").barcode(p, x, y - h / 2, w, h, frac, color, self.soft)
+    elseif m.style == "redact" then -- blacked out, word by word
+        p:rect(x, y + h / 2 - 2, w, 2, self.ink)
+        local at, i = 0, 0
+        while at < w * frac do
+            i = i + 1
+            local n = math.min(({ 64, 28, 90, 44, 72, 36 })[i % 6 + 1], w * frac - at)
+            p:rect(x + at, y - h / 2, n, h - 4, color); at = at + n + 6
+        end
     elseif m.style == "ticks" then
         p:rect(x, y - h / 2, w, h, self.soft)
         if frac > 0 then p:rect(x, y - h / 2, w * frac, h, color) end
@@ -628,10 +638,10 @@ end
 -- ---------------------------------------------------------------- the bookshelf
 local function pager(p, k, app, x, y)
     if app.pages < 2 then return end
-    p:put("page " .. app.page .. " of " .. app.pages, x, y + 11, 34, { align = "center", color = k.page_ink })
+    local tw = p:put("page " .. app.page .. " of " .. app.pages, x, y + 11, 34, { align = "center", color = k.page_ink })
     for _, s in ipairs({ -1, 1 }) do
         local live = s < 0 and app.page > 1 or s > 0 and app.page < app.pages
-        local cx = x + s * 150
+        local cx = x + s * math.max(150, tw / 2 + 54)
         local fill = live and (p.t.btn or k.btn) or Theme.mix(k.btn, k.wall, 0.7)
         p:rect(cx - 32, y - 32, 64, 64, fill, 32)
         p:line({ { cx - s * 6, y - 14 }, { cx + s * 8, y }, { cx - s * 6, y + 14 } }, 6, live and (p.t.btn_text or k.btn_ink) or k.wall)

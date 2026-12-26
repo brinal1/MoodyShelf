@@ -788,4 +788,6 @@ S.dragon.short = { h = 1404, below = BELOW, inner = "sinner", home = { top = 26,
         end
     end }
 
+for id, scene in pairs(require("ms_papers").scenes) do S[id] = scene end
+
 return S

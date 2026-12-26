@@ -2,7 +2,7 @@
 
 A cozy, customizable reading dashboard for [KOReader](https://github.com/koreader/koreader). It works on its own or with the Simple UI plugin.
 
-![Eight themes](screenshots/themes.png)
+![All eleven themes](screenshots/themes.png)
 
 ## What it does
 - **Home:** a picture drawn from your own reading: your current book, today's minutes and daily goal, and a next read picked from the unread books on your device.
@@ -10,7 +10,7 @@ A cozy, customizable reading dashboard for [KOReader](https://github.com/koreade
 - **Month:** a calendar filled with the covers you read, plus books finished, pages and time.
 - **About you:** a reader profile that changes with your taste, goals, genres, authors and favorites. Tap Most-read genres to see the books behind each one.
 - **Bookshelf:** spines, covers or a mix, with TBR, favorites, did not finish and star ratings.
-- **Eight themes:** Medieval Dragon, Coquette, Night Owl, Academic, Cottagecore, Dark Romance, Antique Rose and Plain Paper. Each is its own world on all five tabs, with its own artwork, page layout, fonts, day marks, badges and shelves.
+- **Eleven themes:** Medieval Dragon, Coquette, Night Owl, Academic, Cottagecore, Dark Romance, Antique Rose, Plain Paper, The Receipt, Case File and The Brigand's Map. The last four are black and white, made with grayscale screens in mind. Each is its own world on all five tabs, with its own artwork, page layout, fonts, day marks, badges and shelves.
 
 ### What the pictures tell you
 - **Medieval Dragon:** the dragon's fire reaches the castle when you meet today's goal.
@@ -21,6 +21,11 @@ A cozy, customizable reading dashboard for [KOReader](https://github.com/koreade
 - **Dark Romance:** the wine is what's left of your book, and the candles are today's goal.
 - **Antique Rose:** a rose opens for every twentieth of the book; three teacups are today's goal.
 - **Plain Paper:** the front page of The Moody Shelf.
+- **The Receipt:** a barcode prints as you read, and today's goal punches a loyalty card.
+- **Case File:** a blacked-out witness statement is uncovered as you read, and today's goal is counted in tally marks.
+- **The Brigand's Map:** a masked brigand rides from his hideout to the king's vault as you read, your book is on a WANTED poster, and today's goal is a pile of stolen coins.
+
+![The four black and white themes](screenshots/paper.png)
 
 ![Today and Month in four themes](screenshots/tabs-1.png)
 ![About you and Bookshelf in four themes](screenshots/tabs-2.png)

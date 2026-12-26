@@ -316,4 +316,7 @@ function M.compact(style, k)
     COMPACT[style](k)
 end
 
+for id, kit in pairs(require("ms_papers").kits) do M[id] = kit end
+for id, f in pairs(require("ms_papers").compact) do COMPACT[id] = f end
+
 return M
