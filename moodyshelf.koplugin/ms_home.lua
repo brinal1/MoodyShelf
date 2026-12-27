@@ -82,7 +82,7 @@ end
 
 -- What the drawn page depends on, apart from its size.
 local function state(v)
-    return table.concat({ Store.changes or 0, Data.loads or 0, os.date("%Y-%m-%d"), v.tab, v.page, v.month, v.filter, tostring(Store.theme().wallpaper), tostring(_G.G_reader_settings and G_reader_settings:isTrue("night_mode")) }, "|")
+    return table.concat({ Store.changes or 0, Data.loads or 0, os.date("%Y-%m-%d"), v.tab, v.page, v.month, v.year or 0, v.filter, tostring(Store.theme().wallpaper), tostring(_G.G_reader_settings and G_reader_settings:isTrue("night_mode")) }, "|")
 end
 function View:render(bbtype)
     Dash.render(self, bbtype)

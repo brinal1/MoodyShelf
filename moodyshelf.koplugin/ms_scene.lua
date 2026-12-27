@@ -161,7 +161,7 @@ local function state()
     local on, extra = shown()
     local st = { on = on, extra = extra, book = on.current and b or nil }
     if st.book then
-        st.read = math.max(0, math.min(1, b.percent or (b.pages and b.pages > 0 and (b.pages_read or 0) / b.pages) or 0))
+        st.read = Data.progress(b)
         local left = 1 - st.read
         st.wine = left <= 0 and 0 or math.max(1, math.floor(left * 20 + 0.5))
     elseif on.current then st.wine = 0 end
@@ -502,11 +502,12 @@ function Scene.controls(app, c, p, st, night)
         c:zone((x - r - 24) * k, (y - r - 24) * k, (2 * r + 48) * k, (2 * r + 48) * k, tap)
     end
     if not app.embedded then
-        round(58, 58, 38, { { { -16, -6 }, { 0, 7 }, { 16, -6 } } }, function() app:showMenu() end)
+        local arrow = Store.get("menu_arrow", true)
+        if arrow then round(58, 58, 38, { { { -16, -6 }, { 0, 7 }, { 16, -6 } } }, function() app:showMenu() end) end
         round(1206, 58, 38, { { { -11, -11 }, { 11, 11 } }, { { 11, -11 }, { -11, 11 } } }, function() app:onAskClose() end)
         local ok, battery = pcall(function() return require("device"):getPowerDevice():getCapacity() end)
         if ok and tonumber(battery) then
-            p:put(battery .. "%", 112, 70, 34, { bold = true, color = t.text, edge = night, reach = 3, w = 110 })
+            p:put(battery .. "%", arrow and 112 or 40, 70, 34, { bold = true, color = t.text, edge = night, reach = 3, w = 110 })
         end
     end
     if st.extra then

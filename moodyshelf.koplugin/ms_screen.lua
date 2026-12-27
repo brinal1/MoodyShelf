@@ -144,7 +144,7 @@ function Dash:header(c)
     local h = select(2, c:measure("Ag", 13)) + S(20)
     local striped = pattern(c, w, h)
     local patterned = striped or self.wall ~= nil -- labels need a plain backing over a picture
-    -- arrow in the middle: KOReader's own menu
+    if Store.get("menu_arrow", true) then -- in the middle: KOReader's own menu
     local aw, ah = S(46), S(24)
     local ax, ay = (w - aw) / 2, patterned and S(6) or 0
     c:rrect(ax, ay - (patterned and 0 or S(8)), aw, ah + (patterned and 0 or S(8)), S(8), t.card)
@@ -152,6 +152,7 @@ function Dash:header(c)
     local cx, cy = w / 2, ay + ah / 2 + S(1)
     c:stroke({ { cx - S(8), cy - S(4) }, { cx, cy + S(4) }, { cx + S(8), cy - S(4) } }, false, S(2.5), Theme.resolve(t, "btn"))
     c:zone(ax - S(24), 0, aw + S(48), h, function() self:showMenu() end)
+    end
 
     button(c, "Close", w - m, S(6), { right = true, tap = function() self:onAskClose() end })
     local ok, battery = pcall(function() return Device:getPowerDevice():getCapacity() end)
@@ -236,7 +237,8 @@ function Dash:placeCards(c, top, bottom, base)
         Canvas.k, W.dense, W.slim, c.tight, c.k = fit.k or 1, fit.dense or false, fit.slim or false, fit.tight or false, fit.k or 1
         gap = S(8)
         c.room, c.cal_room = bottom - top, nil
-        local source = fit.packed and W.packed(self.tab) or W.rows(self.tab)
+        local tab = self.year and "year" or self.tab
+        local source = fit.packed and W.packed(tab) or W.rows(tab)
         local function tall(row, iw)
             local h = 0
             for _, id in ipairs(row) do h = math.max(h, math.ceil(W[id].height(c, iw))) end
@@ -429,8 +431,9 @@ function Dash:reload()
 end
 function Dash:turnMonth(by) self.month = math.min(0, self.month + by); self.page = 1; self:refresh() end
 function Dash:showDay(d) self.actions.day(self, d) end
-function Dash:go(tab) self.tab = tab; self.month = 0; self.page = 1; self:refresh(true) end
-function Dash:peek(tab) if self.tab ~= tab then self.tab = tab; self.page = 1; self:refresh() end end -- show the tab being edited
+function Dash:showYear(y) self.tab = "month"; self.year = y; self.page = 1; self:refresh(true) end -- nil: back to the month
+function Dash:go(tab) self.tab = tab; self.year = nil; self.month = 0; self.page = 1; self:refresh(true) end
+function Dash:peek(tab) if self.tab ~= tab or self.year then self.tab = tab; self.year = nil; self.page = 1; self:refresh() end end -- show the tab being edited
 function Dash:openShelf(filter) self.filter = filter; self:go("shelf") end
 function Dash:another(n) Store.set("next_offset", (Store.get("next_offset", 0) + n) % 100000); self:refresh() end
 function Dash:cyclePeriod()
@@ -509,7 +512,9 @@ function Dash:onScreenResize() -- rotation: start over at the new size, on the s
 end
 Dash.onSetDimensions = Dash.onScreenResize
 -- KOReader itself sends "Close" when shutting down, so only people get asked.
-function Dash:onAskClose() self.actions.confirmClose(self) return true end
+function Dash:onAskClose()
+    if self.year then self:showYear(nil) return true end -- first back to the month
+    self.actions.confirmClose(self) return true end
 function Dash:onClose()
     UIManager:close(self)
     return true

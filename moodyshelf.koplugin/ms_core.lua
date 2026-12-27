@@ -338,6 +338,69 @@ function Core.month(offset, day_books, days, pages, week_start, now)
     return m
 end
 
+local function ranked(counts, weights)
+    local out = {}
+    for name, n in pairs(counts) do out[#out + 1] = { name = name, n = n, w = weights and weights[name] or 0 } end
+    table.sort(out, function(a, b)
+        if a.n ~= b.n then return a.n > b.n end
+        if a.w ~= b.w then return a.w > b.w end
+        return a.name < b.name
+    end)
+    return out
+end
+
+-- One calendar year. Pages and time come from KOReader's own statistics; books read
+-- elsewhere (imported, or added by hand) count with their full number of pages.
+function Core.year(year, books, days, pages)
+    local pre = string.format("%04d-", year)
+    local y = { year = year, n = 0, books = {}, months = {}, secs = 0, pages = 0, days = 0, streak = 0, fives = 0 }
+    for i = 1, 12 do y.months[i] = { books = 0, secs = 0, pages = 0 } end
+    local g, gt, a, at, rsum, rn = {}, {}, {}, {}, 0, 0
+    for _, b in ipairs(books) do
+        local d = b.status == "finished" and b.finished_on
+        local m = d and d:sub(1, 5) == pre and y.months[tonumber(d:sub(6, 7)) or 0]
+        if m and d:match("^%d%d%d%d%-%d%d%-%d%d$") then
+            y.books[#y.books + 1] = b
+            m.books = m.books + 1
+            local n = tonumber(b.pages) or 0
+            if not b.stat_ids then y.pages, m.pages = y.pages + n, m.pages + n end
+            if n > 0 then
+                if not y.longest or n > y.longest.pages then y.longest = b end
+                if not y.shortest or n < y.shortest.pages then y.shortest = b end
+            end
+            if b.rating and b.rating > 0 then rsum, rn = rsum + b.rating, rn + 1; if b.rating == 5 then y.fives = y.fives + 1 end end
+            for _, x in ipairs(b.genres or {}) do g[x] = (g[x] or 0) + 1; gt[x] = (gt[x] or 0) + (b.time or 0) end
+            for _, x in ipairs(b.authors or {}) do a[x] = (a[x] or 0) + 1; at[x] = (at[x] or 0) + (b.time or 0) end
+        end
+    end
+    y.n = #y.books
+    if y.longest == y.shortest then y.shortest = nil end
+    y.rating = rn > 0 and rsum / rn or nil
+    y.genres, y.authors = ranked(g, gt), ranked(a, at)
+    table.sort(y.books, function(p, q)
+        if p.finished_on ~= q.finished_on then return p.finished_on < q.finished_on end
+        return p.key < q.key
+    end)
+    local run = 0
+    for i = 1, 366 do
+        local t = os.date("*t", os.time{ year = year, month = 1, day = i, hour = 12 })
+        if t.year ~= year then break end
+        local d = string.format("%04d-%02d-%02d", year, t.month, t.day)
+        local secs, n, m = days[d] or 0, pages[d] or 0, y.months[t.month]
+        y.secs, y.pages, m.secs, m.pages = y.secs + secs, y.pages + n, m.secs + secs, m.pages + n
+        if secs >= 60 then
+            run, y.days = run + 1, y.days + 1
+            y.streak = math.max(y.streak, run)
+            if not y.big_day or secs > y.big_day.secs then y.big_day = { date = d, secs = secs } end
+        else run = 0 end
+    end
+    for i, m in ipairs(y.months) do
+        local b = y.months[y.best_month or 0]
+        if (m.books > 0 or m.pages > 0) and (not b or m.books > b.books or m.books == b.books and m.pages > b.pages) then y.best_month = i end
+    end
+    return y
+end
+
 function Core.badges(books, days, pages, s)
     local best_pages, best_minutes, genres, per_author, loyal = 0, 0, {}, {}, 0
     for _, n in pairs(pages) do best_pages = math.max(best_pages, n) end
@@ -367,16 +430,6 @@ function Core.badges(books, days, pages, s)
 end
 
 -- ---------------------------------------------------------------- aggregates
-local function ranked(counts, weights)
-    local out = {}
-    for name, n in pairs(counts) do out[#out + 1] = { name = name, n = n, w = weights and weights[name] or 0 } end
-    table.sort(out, function(a, b)
-        if a.n ~= b.n then return a.n > b.n end
-        if a.w ~= b.w then return a.w > b.w end
-        return a.name < b.name
-    end)
-    return out
-end
 
 -- The books behind one line of the genre chart, newest first.
 function Core.genreBooks(books, genre, period, from_reading, now)

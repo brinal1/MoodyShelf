@@ -384,9 +384,11 @@ function M.around(p, app, def, active)
     end
     tabs(p, Store.TABS, function(x, y, w, h, id) p:zone(x, y, w, h, function() app:go(id) end) end, active)
     if app.embedded then return end
-    if def.art then p:blit("chrome", def.chrome[1], def.chrome[2]) else def.controls(p) end
-    local m, x = def.menu_at, def.close_at
-    p:zone(m[1] - 70, m[2] - 60, 140, 120, function() app:showMenu() end)
+    local m, x, arrow = def.menu_at, def.close_at, Store.get("menu_arrow", true)
+    if not def.art then def.controls(p, arrow)
+    elseif arrow then p:blit("chrome", def.chrome[1], def.chrome[2])
+    else local from = x[1] - 80; p:part("chrome", from, def.chrome[2], from - def.chrome[1], 0, 400, 400) end -- only the way out
+    if arrow then p:zone(m[1] - 70, m[2] - 60, 140, 120, function() app:showMenu() end) end
     p:zone(x[1] - 66, x[2] - 66, 132, 132, function() app:onAskClose() end)
     local ok, battery = pcall(function() return require("device"):getPowerDevice():getCapacity() end)
     if ok and tonumber(battery) then

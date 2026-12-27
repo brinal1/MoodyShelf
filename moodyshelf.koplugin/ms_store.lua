@@ -21,6 +21,7 @@ Store.WIDGETS = {
     { id = "month_stats", name = "Month at a glance" },
     { id = "calendar", name = "Reading calendar" },
     { id = "month_books", name = "Books this month" },
+    { id = "year_link", name = "Button: your year in books" },
     { id = "profile", name = "Reader profile" },
     { id = "month_goals", name = "Monthly goals" },
     { id = "year_goal", name = "Yearly goal" },
@@ -42,7 +43,7 @@ local HALF = { today_time = true, today_pages = true, month_goals = true, year_g
 local DEFAULT_LAYOUT = {
     home = { "clock", "current", "today_time", "today_pages", "day_goal", "next_read" },
     today = { "week_rewards", "rewards", "badges", "streak", "week" },
-    month = { "month_stats", "calendar", "month_books" },
+    month = { "month_stats", "calendar", "month_books", "year_link" },
     about = { "profile", "month_goals", "streak", "genres", "authors", "moods", "favorites", "tbr", "week", "year_goal" },
 }
 
@@ -102,7 +103,8 @@ function Store.layout(tab)
     for _, w in ipairs(Store.WIDGETS) do known[w.id] = true end
     for _, w in ipairs(l) do if known[w.id] and not seen[w.id] then seen[w.id] = true; out[#out + 1] = w end end
     for _, w in ipairs(Store.WIDGETS) do
-        if not seen[w.id] then out[#out + 1] = { id = w.id, on = false, size = HALF[w.id] and "half" or "full" } end
+        if not seen[w.id] then out[#out + 1] = { id = w.id, on = w.id == "year_link" and tab == "month", -- new in 0.9.4
+            size = HALF[w.id] and "half" or "full" } end
     end
     return out
 end

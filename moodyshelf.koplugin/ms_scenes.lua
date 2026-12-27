@@ -67,7 +67,7 @@ function S.dragon.draw(p, st)
         if st.author then p:put("written by " .. st.author, 600, y, 46, it(RED, 490)) end
         if y < 540 then
             p:put("¶", 600, y + 72, 54, { color = BLUE })
-            p:put(st.book and "being the book thou readest now" or "choose thou a tale from below", 640, y + 68, 34, it(DIM, 450))
+            p:put(st.book and (st.q >= 1 and "being the book thou hast conquered" or "being the book thou readest now") or "choose thou a tale from below", 640, y + 68, 34, it(DIM, 450))
         end
         if st.book then
             local part = along(st.q, { { 0.03, "the very beginning" }, { 0.2, "a small part of the tale" }, { 0.29, "a quarter of the tale" }, { 0.4, "a third of the tale" },
@@ -346,7 +346,7 @@ function S.academic.draw(p, st)
             p:put(last .. (first ~= "" and ", " .. first or ""), x + 196, y + 72, 50, { color = INK, w = 900 })
             local end_y, px = p:title(st.title .. ".", x + 236, y + 146, 566, { 58, 50, 44, 38 }, 2, { color = INK, lead = 1.2 })
             local ly = end_y + 54
-            if st.page then p:put(st.pages .. " p.  Now reading at p. " .. st.page, x + 196, ly, 36, { color = INK, w = 600 }); ly = ly + 54 end
+            if st.page then p:put(st.pages .. " p.  " .. (st.q >= 1 and "Read to the last page." or "Now reading at p. " .. st.page), x + 196, ly, 36, { color = INK, w = 600 }); ly = ly + 54 end
             if st.duration then p:put(st.duration .. " of reading remain.", x + 196, ly, 36, { color = INK, w = 600 }); ly = ly + 54 end
             if #b.genres > 0 and ly < y + 340 then
                 local g = {}
@@ -597,9 +597,10 @@ S.plain = { menu_at = { 88, 54 }, close_at = { 1194, 54 },
     lines = { "EXTRA! GOAL MET!", "READER TRIUMPHS AGAIN", "GOOD GIRL." },
     fonts = { main = { "Spectral-Medium.ttf", "IMFePIrm28P.ttf" }, alt = { "Spectral-Medium.ttf", "IMFePIit28P.ttf" }, mast = { "PirataOne-Regular.ttf", "PirataOne-Regular.ttf" } },
     battery = { 1152, 66, 28, "#111111", "right" }, more = { 1194, 134, "#111111", "#FFFFFF" }, clock_at = { 48, 206, 330, 42 } }
-function S.plain.controls(p)
+function S.plain.controls(p, arrow)
     local K = p:col("text", "#111111")
-    p:line({ { 60, 44 }, { 88, 64 }, { 116, 44 } }, 7, K); p:line({ { 1178, 38 }, { 1210, 70 } }, 7, K); p:line({ { 1210, 38 }, { 1178, 70 } }, 7, K)
+    if arrow then p:line({ { 60, 44 }, { 88, 64 }, { 116, 44 } }, 7, K) end
+    p:line({ { 1178, 38 }, { 1210, 70 } }, 7, K); p:line({ { 1210, 38 }, { 1178, 70 } }, 7, K)
 end
 function S.plain.clock(p) p:put(time() .. " edition", 52, 238, 32, { title = true, bold = true, color = p:col("text", "#111111"), w = 320 }) end
 function S.plain.draw(p, st)
@@ -632,7 +633,7 @@ function S.plain.draw(p, st)
             p:put(s, 632, base, px, bold{ align = "center", w = 1168 })
         end
         banner(one, 358, 122); banner(two, 468, 100)
-        p:put(st.duration and "About " .. st.duration .. " remain, says source close to the bookmark" or st.book and "Bookmark declines to say how long remains" or "Neighbors express concern; see classifieds below", 632, 532, 42, it{ align = "center", w = 1160 })
+        p:put(st.duration and "About " .. st.duration .. " remain, says source close to the bookmark" or st.book and st.q >= 1 and "Bookmark now looking for new work" or st.book and "Bookmark declines to say how long remains" or "Neighbors express concern; see classifieds below", 632, 532, 42, it{ align = "center", w = 1160 })
         p:rect(48, 559, 1168, 2, K)
         if st.book then
             p:cover(st.book, 48, 584, 368, 540, true); p:box(48, 584, 368, 540, 3, K)
@@ -640,7 +641,7 @@ function S.plain.draw(p, st)
             -- lead story, with its big first letter
             local story = {}
             if st.page then story[1] = "age " .. st.page .. " of " .. st.pages .. " was turned today in " .. (st.author and st.author .. "’s novel" or "the novel") else story[1] = "eople report the novel is " .. st.where end
-            story[1] = story[1] .. ", putting the reader " .. along(st.q, { { 0.08, "at the very start." }, { 0.45, "well on the way." }, { 0.56, "at the exact middle." }, { 0.9, "past the point of no return." }, { 1, "within sight of the end." } })
+            story[1] = story[1] .. ", putting the reader " .. along(st.q, { { 0.08, "at the very start." }, { 0.45, "well on the way." }, { 0.56, "at the exact middle." }, { 0.9, "past the point of no return." }, { 0.995, "within sight of the end." }, { 1, "at the very end." } })
             if st.minutes > 0 then story[2] = upper(said(st.today_pages, "page", "pages")) .. " went by in " .. some(st.minutes, "minute", "minutes") .. "." else story[2] = "No pages were turned today, so far." end
             if st.streak > 1 then story[2] = story[2] .. " It is the " .. ordinal(st.streak) .. " day of reading in a row." end
             p:rect(446, 590, 118, 122, K); p:put("P", 505, 694, 118, bold{ color = PAPER, align = "center" })
@@ -655,7 +656,7 @@ function S.plain.draw(p, st)
         p:rect(446, 926, math.max(2, 770 * st.q), 54, K); p:rect(x - 2, 916, 4, 96, K)
         if st.pages then
             if st.q > 0.05 then p:put("1", 446, 1018, 30, med{}) end
-            local here, right = "you are here, p. " .. st.page, st.q > 0.55
+            local here, right = (st.q >= 1 and "the end, p. " or "you are here, p. ") .. st.page, st.q > 0.55
             p:put(here, right and x - 12 or x + 12, 1018, 32, it{ align = right and "right" or "left" })
             if st.q < 0.95 then p:put(st.pages, 1216, 1018, 30, med{ align = "right" }) end
         end

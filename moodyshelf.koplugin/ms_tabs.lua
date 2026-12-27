@@ -10,6 +10,7 @@ local Shelf = require("ms_shelf")
 local Store = require("ms_store")
 local Theme = require("ms_theme")
 local W = require("ms_widgets")
+local Year = require("ms_year")
 local Draw = require("ms_scene_draw")
 local Scene = require("ms_scene")
 local datetime = require("datetime")
@@ -209,38 +210,43 @@ E.streak = { h = 218, min = 260, draw = function(p, k, w, h)
     if w > 380 then k:mark(p, "gold", w - 50, y + 62, 46) end
 end }
 
-E.week = { h = 260, min = 380, draw = function(p, k, w, h)
-    local s = Data.summary
-    local total, max = 0, 1
-    for _, d in ipairs(s.week) do total = total + d.minutes; max = math.max(max, d.minutes) end
-    local y = k:head(p, w, k.short_names and w < 500 and "Minutes" or "Minutes this week", duration(total * 60), { small = true })
-    local base, bw = h - 40, w / 7
+-- One bar for each of list = { { label=, n= } }, in the theme's own way. hot: the one that stands out.
+local function bars(p, k, w, h, y, list, hot)
+    local count, max = #list, 1
+    for _, d in ipairs(list) do max = math.max(max, d.n) end
+    local base, bw = h - 40, w / count
     local clear = k.chart.top and math.min(26, bw * 0.42) * ((k.chart.lift or 1.2) + 0.6) + 2 or 9 -- what stands on top of a bar
     local tall = base - y - 28 - clear
     local pts = {}
-    for i, d in ipairs(s.week) do
-        local x, bh = (i - 0.5) * bw, d.minutes > 0 and math.max(5, tall * d.minutes / max) or 2
+    for i, d in ipairs(list) do
+        local x, bh = (i - 0.5) * bw, d.n > 0 and math.max(5, tall * d.n / max) or 2
         pts[i] = { x, base - bh }
-        local col = i == 7 and k.hot or k.second
+        local col = i == hot and k.hot or k.second
         if k.chart.style == "line" then -- drawn below
         elseif k.chart.style == "hatch" then
             local half = math.min(bw * 0.32, 38)
-            if i == 7 then p:rect(x - half, base - bh, 2 * half, bh, k.ink) else p:part("hatch", x - half, base - bh, i * 20, 0, 2 * half, math.min(200, bh)); p:box(x - half, base - bh, 2 * half, bh, 2.5, k.ink) end
+            if i == hot then p:rect(x - half, base - bh, 2 * half, bh, k.ink) else p:part("hatch", x - half, base - bh, i * 20, 0, 2 * half, math.min(200, bh)); p:box(x - half, base - bh, 2 * half, bh, 2.5, k.ink) end
         else
             local half = math.min(bw, 105) * (k.chart.width or 0.3)
             p:rect(x - half, base - bh, 2 * half, bh, col, k.chart.round or 0)
             if k.chart.edge then p:box(x - half, base - bh, 2 * half, bh, 2, k.chart.edge) end
-            if k.chart.top and d.minutes > 0 then local r = math.min(26, bw * 0.42); p:blit("tip", x - r, base - bh - r * (k.chart.lift or 1.2), r / 36) end
+            if k.chart.top and d.n > 0 then local r = math.min(26, bw * 0.42); p:blit("tip", x - r, base - bh - r * (k.chart.lift or 1.2), r / 36) end
         end
-        p:put(d.label, x, h - 6, 30, { align = "center", color = i == 7 and k.hot or k.dim, bold = i == 7 })
+        p:put(d.label, x, h - 6, 30, { align = "center", color = i == hot and k.hot or k.dim, bold = i == hot, w = bw })
     end
     if k.chart.style == "line" then
         p:line(pts, 2.5, k.dim)
-        for i, d in ipairs(s.week) do k:mark(p, d.minutes > 0 and (i == 7 and "gold" or "on") or "off", pts[i][1], pts[i][2], 14 + 14 * d.minutes / max) end
+        for i, d in ipairs(list) do k:mark(p, d.n > 0 and (i == hot and "gold" or "on") or "off", pts[i][1], pts[i][2], 14 + 14 * d.n / max) end
     elseif k.chart.base then p:rect(0, base, w, 2.5, k.chart.base) end
-    for i, d in ipairs(s.week) do
-        if d.minutes > 0 then p:put(d.minutes, pts[i][1], pts[i][2] - (k.chart.style == "line" and 34 or clear), 25, { align = "center", color = k.ink, w = bw }) end
+    for i, d in ipairs(list) do
+        if d.n > 0 then p:put(d.n, pts[i][1], pts[i][2] - (k.chart.style == "line" and 34 or clear), 25, { align = "center", color = k.ink, w = bw }) end
     end
+end
+E.week = { h = 260, min = 380, draw = function(p, k, w, h)
+    local list, total = {}, 0
+    for i, d in ipairs(Data.summary.week) do total = total + d.minutes; list[i] = { label = d.label, n = d.minutes } end
+    local y = k:head(p, w, k.short_names and w < 500 and "Minutes" or "Minutes this week", duration(total * 60), { small = true })
+    bars(p, k, w, h, y, list, 7)
 end }
 
 -- ---- the month
@@ -415,11 +421,12 @@ E.genres = { h = function(w) return w > 560 and 285 or 345 end, min = 400, draw 
         p:put(list[i].name, lx + 36, b, 34, { color = k.ink, w = lw - 46 - rw })
     end
 end }
-local function ranking(title, key, empty, pct)
+-- of: whose list, when it is not the summary's
+local function ranking(title, key, empty, pct, of)
     return { h = 285, min = 400, draw = function(p, k, w, h, app)
-        local y = k:head(p, w, title, w > 620 and rankNote() or nil, { small = true })
-        local list, sum, cols = Data.summary[key], 0, rankColors(k)
-        p:zone(0, 0, w, h, function() app:cyclePeriod() end)
+        local y = k:head(p, w, title, not of and w > 620 and rankNote() or nil, { small = true })
+        local list, sum, cols = (of and of(app) or Data.summary)[key], 0, rankColors(k)
+        if not of then p:zone(0, 0, w, h, function() app:cyclePeriod() end) end
         if #list == 0 then k:say(p, empty, 0, y + 36, w, 4, 34) return end
         for _, e in ipairs(list) do sum = sum + e.n end
         local n = math.min(4, #list)
@@ -436,6 +443,8 @@ local function ranking(title, key, empty, pct)
 end
 E.authors = ranking("Top authors", "authors", "Your most-read authors will appear here.")
 E.moods = ranking("Reading style", "moods", "Dark, cozy, whimsical? Finish a book to find out.", true)
+
+Year.widgets(E, { bars = bars, ranking = ranking })
 
 local function coverRow(title, filter, empty, stars)
     return { h = 262, min = 340, draw = function(p, k, w, h, app)
@@ -473,8 +482,8 @@ E.current = { h = 300, min = 520, draw = function(p, k, w, h, app)
     local ch = h
     p:cover(b, 0, 0, ch / 1.5, ch, k.gray)
     local x = ch / 1.5 + 30
-    local q = b.percent or (b.pages and b.pages > 0 and (b.pages_read or 0) / b.pages) or 0
-    p:put("Reading now", x, 30, 32, { color = k.dim })
+    local q = Data.progress(b)
+    p:put(b.status == "finished" and "Finished" or "Reading now", x, 30, 32, { color = k.dim })
     local last = p:title(b.title, x, 86, w - x, { 58, 50, 44, 38 }, 2, { title = true, bold = k.head_bold, color = k.hot })
     if b.authors[1] then p:put(b.authors[1], x, last + 44, 34, { color = k.ink, w = w - x }) end
     k:meter(p, x, h - 64, w - x, q, k.hot)
@@ -718,6 +727,8 @@ function Tabs.draw(app, c)
         kits().compact(t.style, k)
         if p.extra and p.extra > 0 then local g = k.region; k.region = { g[1], g[2], g[3], g[4] + p.extra } end
     end
+    local month = k.plans.month
+    month[#month + 1] = { p.short and 108 or 84, { "year_link", 1, kind = "none" } }
     setmetatable(k, K)
     k.own = Theme.byStyle(t.style)
     local base = app.tab == "home" and 1 or 0
@@ -730,12 +741,13 @@ function Tabs.draw(app, c)
     if k.strong or k.grow then p.strong, p.grow = k.strong, k.grow end
     do
     end
-    k.header(k, p, app.tab, index)
+    local year = app.tab == "month" and app.year
+    k.header(k, p, year and "year" or app.tab, index)
     if app.tab == "shelf" then bookshelf(p, k, app, c)
     else
         W.skip = base > 0 and Scene.TELLS or nil
         local rows = {}
-        for _, r in ipairs(W.rows(app.tab)) do
+        for _, r in ipairs(year and { Year.IDS } or W.rows(app.tab)) do
             local out = {}
             for _, id in ipairs(r) do if E[id] then out[#out + 1] = id end end
             if #out > 0 then rows[#rows + 1] = out end
@@ -743,10 +755,10 @@ function Tabs.draw(app, c)
         W.skip = nil
         local pages
         if #rows == 0 then pages = {}
-        elseif base == 0 and Store.usual(app.tab) then
+        elseif year or base == 0 and Store.usual(app.tab) then
             local on = {}
             for _, r in ipairs(rows) do for _, id in ipairs(r) do on[id] = true end end
-            local plan = k.plans[app.tab]
+            local plan = year and Year.plan(k, p.short) or k.plans[app.tab]
             if plan.pages then -- more room for each widget, on two pages
                 pages = {}
                 local g = k.region

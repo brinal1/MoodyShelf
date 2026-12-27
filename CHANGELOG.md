@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.4
+- New: your year in books, opened from the Month tab. Every theme has its own version, and past years are there too. Books read outside KOReader (imported or added by hand) count toward books, pages, authors and ratings; hours and streaks come from KOReader.
+- A book you finish stays on Home until you open the next one. To turn that off: Tools > MoodyShelf > Reading history.
+- The arrow at the top can be hidden: Tools > MoodyShelf > Theme. Swiping down from the top edge still opens the menu.
+
 ## 0.9.3
 - Three new black and white themes: The Receipt, Case File and The Brigand's Map, on all five tabs.
 

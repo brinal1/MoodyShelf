@@ -134,7 +134,7 @@ KIT.receipt = { make = function(p)
             return 74
         end,
         header = function(_, q, tab)
-            q:put(({ today = "TODAY’S ORDER", month = "MONTHLY STATEMENT", about = "CUSTOMER PROFILE", shelf = "INVENTORY", home = "PLEASE TURN OVER" })[tab], 632, 162, 74, { title = true, bold = true, color = K, align = "center", w = 1060 })
+            q:put(({ today = "TODAY’S ORDER", month = "MONTHLY STATEMENT", year = "ANNUAL STATEMENT", about = "CUSTOMER PROFILE", shelf = "INVENTORY", home = "PLEASE TURN OVER" })[tab], 632, 162, 74, { title = true, bold = true, color = K, align = "center", w = 1060 })
             q:put("The Moody Shelf", 80, 208, 34, { color = GR }); q:put(date(), 1184, 208, 34, { align = "right", color = GR, w = 640 })
         end,
         plans = {
@@ -266,7 +266,7 @@ KIT.casefile = { make = function(p)
         end,
         tabon = function(i) return i > 1 and { "tabon", 10 + (i - 1) * 250, 1586 } end,
         header = function(_, q, tab)
-            q:put(({ today = "Today’s Findings", month = "Surveillance Log", about = "Suspect Profile", shelf = "Evidence Room", home = "Further Notes" })[tab], 52, 82, 52, { title = true, color = K, w = 486 })
+            q:put(({ today = "Today’s Findings", month = "Surveillance Log", year = "Closed Cases", about = "Suspect Profile", shelf = "Evidence Room", home = "Further Notes" })[tab], 52, 82, 52, { title = true, color = K, w = 486 })
         end,
         plans = {
             today = { { 290, { "week_rewards", 1 } }, { 520, { "rewards", 0.64 }, { col = 0.36, { "streak", 0.44, kind = "box2", tilt = 1.4 }, { "week", 0.56 } } }, { 450, { "badges", 1 } } },
@@ -391,7 +391,7 @@ local function mapTabs(base, px, y, h, first, step, top, tall)
 end
 S.brigand.tabs = mapTabs(1653, 46, 1590, 90, 128, 252, 1608, 62)
 
-local MAP_TITLES = { today = "Today’s Haul", month = "A Month at Large", about = "The Usual Suspect", shelf = "The Hoard", home = "More Plunder" }
+local MAP_TITLES = { today = "Today’s Haul", month = "A Month at Large", year = "A Year of Plunder", about = "The Usual Suspect", shelf = "The Hoard", home = "More Plunder" }
 KIT.brigand = { make = function(p)
     local K, GR = p:col("text", BLACK), p:col("muted", GRAY)
     return { ink = K, dim = GR, hot = p:col("accent", BLACK), second = p:col("accent2", "#6E6E6E"), third = p:col("accent3", "#A0A0A0"), gold = K, soft = "#B4B4B4", sheet = p.t.bg, lines = "#C9C9C9", wall = p.t.bg, gray = true,
@@ -431,7 +431,7 @@ end
 function COMPACT.receipt(k)
     k.region = { 52, 134, 1160, 1128 }
     k.header = function(_, q, tab)
-        q:put(({ today = "TODAY’S ORDER", month = "MONTHLY STATEMENT", about = "CUSTOMER PROFILE", shelf = "INVENTORY", home = "PLEASE TURN OVER" })[tab], 632, 72, 66, { title = true, bold = true, color = k.ink, align = "center", w = 1150 })
+        q:put(({ today = "TODAY’S ORDER", month = "MONTHLY STATEMENT", year = "ANNUAL STATEMENT", about = "CUSTOMER PROFILE", shelf = "INVENTORY", home = "PLEASE TURN OVER" })[tab], 632, 72, 66, { title = true, bold = true, color = k.ink, align = "center", w = 1150 })
         q:put("The Moody Shelf", 56, 114, 32, { color = k.dim }); q:put(date(), 1208, 114, 32, { align = "right", color = k.dim, w = 640 })
     end
     k.plans.about = two("none", "box")
@@ -439,7 +439,7 @@ end
 function COMPACT.casefile(k)
     k.region = { 36, 98, 1192, 1186 }
     k.header = function(_, q, tab)
-        q:put(({ today = "Today’s Findings", month = "Surveillance Log", about = "Suspect Profile", shelf = "Evidence Room", home = "Further Notes" })[tab], 52, 60, 52, { title = true, color = k.ink, w = 486 })
+        q:put(({ today = "Today’s Findings", month = "Surveillance Log", year = "Closed Cases", about = "Suspect Profile", shelf = "Evidence Room", home = "Further Notes" })[tab], 52, 60, 52, { title = true, color = k.ink, w = 486 })
     end
     k.plans.about = two("box2")
 end

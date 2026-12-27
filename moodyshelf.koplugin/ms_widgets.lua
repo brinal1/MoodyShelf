@@ -285,7 +285,7 @@ W.current = {
         local t, b = c.theme, Data.current()
         W.frame(c, x, y, w, h)
         local ix, iy, iw = x + S(PAD), y + S(PAD), w - 2 * S(PAD)
-        c:text("Reading now", b and ix + math.floor((h - 2 * S(PAD)) * 0.66) + S(10) or ix, iy, { size = 11, color = t.accent, bold = true, w = iw - S(94) })
+        c:text(b and b.status == "finished" and "Finished" or "Reading now", b and ix + math.floor((h - 2 * S(PAD)) * 0.66) + S(10) or ix, iy, { size = 11, color = t.accent, bold = true, w = iw - S(94) })
         if not b then
             c:paragraph("No book on the go. Pick one from your next reads.", ix, iy + lh(c, 13), iw, 2, { size = 14, color = t.muted })
             return
@@ -299,7 +299,7 @@ W.current = {
         local cy = iy + lh(c, 11) + S(1)
         cy = cy + c:paragraph(b.title, tx, cy, tw, w > WIDE and 1 or 2, { size = 17, title = true, bold = true })
         if b.authors[1] and w > WIDE then c:text(b.authors[1], tx, cy, { size = 12, color = t.muted, w = tw }) end
-        local pct = b.percent or (b.pages and b.pages > 0 and (b.pages_read or 0) / b.pages) or 0
+        local pct = Data.progress(b)
         local by = y + h - S(PAD) - W.trackerH(c) - lh(c, 12) - S(1)
         W.tracker(c, tx, by, tw, pct, t.accent)
         by = by + W.trackerH(c) + S(1)
@@ -307,7 +307,7 @@ W.current = {
         local note
         if b.pages and b.pages > 0 then
             note = "page " .. math.max(1, math.floor(pct * b.pages + 0.5)) .. " of " .. b.pages
-            if (b.pages_read or 0) >= 10 and b.time > 0 and w > WIDE then
+            if pct < 1 and (b.pages_read or 0) >= 10 and b.time > 0 and w > WIDE then
                 note = note .. "  ·  about " .. duration(b.time / b.pages_read * (1 - pct) * b.pages) .. " left"
             end
             c:text(note, tx, by, { size = 12, color = t.muted, align = "right", w = tw })
@@ -836,8 +836,11 @@ W.shelf = {
     end,
 }
 
+require("ms_year").cards(W, { S = S, lh = lh, shell = shell, card = card, PAD = PAD })
+
 -- Rows of cards: neighbours marked "half" share a row.
 function W.rows(tab)
+    if tab == "year" then return require("ms_year").ROWS end
     local rows, pending = {}, nil
     for _, l in ipairs(Store.layout(tab)) do
         if l.on and W[l.id] and not (W.skip and W.skip[l.id]) then

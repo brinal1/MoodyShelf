@@ -28,7 +28,7 @@ M.dragon = { make = function(p)
         end,
         tabon = function(i) return { "tabon", 1136, 247 + (i - 1) * 244 } end,
         header = function(_, q, tab)
-            q:put(({ today = "The Chronicle of this Day", month = "The Chronicle of the Month", about = "Of the Reader", shelf = "The Castle Library", home = "Also of Note" })[tab], 632, 218, 84, { title = true, color = INK, align = "center", w = 860 })
+            q:put(({ today = "The Chronicle of this Day", month = "The Chronicle of the Month", year = "The Chronicle of the Year", about = "Of the Reader", shelf = "The Castle Library", home = "Also of Note" })[tab], 632, 218, 84, { title = true, color = INK, align = "center", w = 860 })
             q:put(os.date("%A, the ") .. ordinal(day()) .. os.date(" of %B"), 160, 112, 36, { face = "alt", color = p:col("muted", "#6B4A31"), w = 400 })
         end,
         plans = {
@@ -54,7 +54,7 @@ M.coquette = { make = function(p)
         end,
         tabon = function(i) return i > 1 and { "tabon" .. i - 1, 126 + (i - 1) * 253 - 60, 1490 } end,
         header = function(_, q, tab)
-            q:put(({ today = "Today, darling", month = "This lovely month", about = "All about you", shelf = "My pretty shelf", home = "And one more thing" })[tab], 632, 250, 96, { title = true, color = INK, align = "center", w = 800 })
+            q:put(({ today = "Today, darling", month = "This lovely month", year = "My year, with love", about = "All about you", shelf = "My pretty shelf", home = "And one more thing" })[tab], 632, 250, 96, { title = true, color = INK, align = "center", w = 800 })
         end,
         plans = {
             today = { { 260, { "week_rewards", 0.68 }, { "streak", 0.32, kind = "box", tilt = 3 } }, { 420, { "rewards", 1 } }, { 360, { "week", 0.42, kind = "box", tilt = -2 }, { "badges", 0.58 } } },
@@ -66,7 +66,7 @@ M.coquette = { make = function(p)
         kit.big, kit.region, kit.corner, kit.grow, kit.max_size = 84, { 56, 140, 1150, 1106 }, nil, 1.16, 1.5
         kit.tabon = function(i) return i > 1 and { "stab" .. i - 1, 126 + (i - 1) * 253 - 50, 1270 } end
         kit.header = function(_, q, tab)
-            q:put(({ today = "Today, darling", month = "This lovely month", about = "All about you", shelf = "My pretty shelf", home = "And one more thing" })[tab], 632, 94, 84, { title = true, color = INK, align = "center", w = 860 })
+            q:put(({ today = "Today, darling", month = "This lovely month", year = "My year, with love", about = "All about you", shelf = "My pretty shelf", home = "And one more thing" })[tab], 632, 94, 84, { title = true, color = INK, align = "center", w = 860 })
         end
         kit.plans.month = { { 150, { "month_stats", 1 } }, { 720, { "calendar", 1, kind = "box" } }, { 215, { "month_books", 1 } } }
         kit.plans.about = { pages = {
@@ -93,7 +93,7 @@ M.owl = { make = function(p)
         end,
         tabon = function(i) return i > 1 and { "tabon" .. i - 1, 126 + (i - 1) * 253 - 40, 1534 } end,
         header = function(_, q, tab)
-            q:put(({ today = "Tonight", month = "This Moon", about = "The Stargazer", shelf = "The Night Shelf", home = "More Stars" })[tab], 64, 134, 84, { title = true, bold = true, color = LT, w = 800 })
+            q:put(({ today = "Tonight", month = "This Moon", year = "Around the Sun", about = "The Stargazer", shelf = "The Night Shelf", home = "More Stars" })[tab], 64, 134, 84, { title = true, bold = true, color = LT, w = 800 })
             q:put(os.date("%A, %B ") .. day(), 68, 190, 38, { color = LAV })
         end,
         plans = {
@@ -120,7 +120,7 @@ M.academic = { make = function(p)
         end,
         tabon = function(i) return i > 1 and { "tabon" .. i - 1, 7 + (i - 1) * 249, 1430 } end,
         header = function(_, q, tab)
-            q:put(({ today = "Attendance", month = "Monthly Ledger", about = "Reader's File", shelf = "The Stacks", home = "Appendix" })[tab], 320, 104, 58, { face = "caps", title = true, color = "#3B270B", align = "center", w = 440 })
+            q:put(({ today = "Attendance", month = "Monthly Ledger", year = "Annual Report", about = "Reader's File", shelf = "The Stacks", home = "Appendix" })[tab], 320, 104, 58, { face = "caps", title = true, color = "#3B270B", align = "center", w = 440 })
             q:put(os.date("%A, %B ") .. day(), 320, 142, 32, { face = "alt", color = "#3B270B", align = "center", w = 420 })
         end,
         plans = {
@@ -147,7 +147,7 @@ M.cottage = { make = function(p)
         end,
         tabon = function(i) return i > 1 and { "tabon" .. i - 1, 126 + (i - 1) * 253 - 126, 1540 } end,
         header = function(_, q, tab)
-            q:put(({ today = "Today's garden", month = "The harvest", about = "The gardener", shelf = "The bookshed", home = "By the gate" })[tab], 276, 140, 64, { title = true, color = CREAM, align = "center", w = 360 })
+            q:put(({ today = "Today's garden", month = "The harvest", year = "The year's harvest", about = "The gardener", shelf = "The bookshed", home = "By the gate" })[tab], 276, 140, 64, { title = true, color = CREAM, align = "center", w = 360 })
             q:put(os.date("%A, %B ") .. day(), 276, 182, 32, { color = CREAM, align = "center", w = 340 })
         end,
         plans = {
@@ -180,7 +180,7 @@ M.gothic = { make = function(p)
             return 68
         end,
         header = function(_, q, tab)
-            q:put(({ today = "Tonight’s Devotion", month = "The Month’s Conquests", about = "Your Dark Heart", shelf = "The Forbidden Shelf", home = "One More Secret" })[tab], 632, 146, 62, { title = true, bold = true, color = IV, align = "center", w = 820, edge = "#1B0A14", reach = 4 })
+            q:put(({ today = "Tonight’s Devotion", month = "The Month’s Conquests", year = "A Year of Surrender", about = "Your Dark Heart", shelf = "The Forbidden Shelf", home = "One More Secret" })[tab], 632, 146, 62, { title = true, bold = true, color = IV, align = "center", w = 820, edge = "#1B0A14", reach = 4 })
         end,
         plans = {
             today = { { 290, { "week_rewards", 1 } }, { 520, { "rewards", 0.6 }, { col = 0.4, { "streak", 0.44, kind = "box2" }, { "week", 0.56 } } }, { 480, { "badges", 1 } } },
@@ -206,7 +206,7 @@ M.rose = { make = function(p)
             return 80
         end,
         header = function(_, q, tab)
-            q:put(({ today = "The Day’s Particulars", month = "The Social Calendar", about = "A Portrait of Our Reader", shelf = "The Private Library", home = "A Postscript" })[tab], 632, 174, 92, { title = true, color = INK, align = "center", w = 860 })
+            q:put(({ today = "The Day’s Particulars", month = "The Social Calendar", year = "The Season in Review", about = "A Portrait of Our Reader", shelf = "The Private Library", home = "A Postscript" })[tab], 632, 174, 92, { title = true, color = INK, align = "center", w = 860 })
         end,
         tabon = function(i) return nil end,
         plans = {
@@ -234,7 +234,7 @@ M.plain = { make = function(p)
             q:put("The Moody Shelf", 632, 112, 84, { face = "mast", title = true, color = INK, align = "center", w = 700 })
             q:rect(48, 136, 1168, 6, INK); q:rect(48, 147, 1168, 2, INK); q:rect(48, 196, 1168, 2, INK)
             q:put("Section " .. ("ABCDE"):sub(i, i), 52, 184, 32, { title = true, bold = true, color = INK })
-            q:put(({ today = "Today", month = "The Month in Review", about = "People", shelf = "Books", home = "Continued from page one" })[tab], 632, 184, 34, { title = true, bold = true, color = INK, align = "center", w = 560 })
+            q:put(({ today = "Today", month = "The Month in Review", year = "The Year in Review", about = "People", shelf = "Books", home = "Continued from page one" })[tab], 632, 184, 34, { title = true, bold = true, color = INK, align = "center", w = 560 })
             q:put(os.date("%A, %B ") .. day(), 1212, 184, 32, { face = "alt", align = "right", color = INK, w = 330 })
         end,
         plans = {
@@ -267,39 +267,39 @@ local COMPACT = {
     dragon = function(k)
         k.region, k.grow, k.corner = { 164, 150, 940, 1210 }, 1.04, nil
         k.tabon = function(i) return { "stab", 1136, 37 + (i - 1) * 268 } end
-        k.header = title({ today = "The Chronicle of this Day", month = "The Chronicle of the Month", about = "Of the Reader", shelf = "The Castle Library", home = "Also of Note" }, 634, 112, 80, { title = true, color = k.ink, align = "center", w = 900 })
+        k.header = title({ today = "The Chronicle of this Day", month = "The Chronicle of the Month", year = "The Chronicle of the Year", about = "Of the Reader", shelf = "The Castle Library", home = "Also of Note" }, 634, 112, 80, { title = true, color = k.ink, align = "center", w = 900 })
         k.plans.about = two("none", "box")
     end,
     owl = function(k)
         k.region, k.short_names = { 46, 172, 1172, 1104 }, true
         k.plans.today = { { 250, { "week_rewards", 0.68 }, { "streak", 0.32, kind = "box" } }, { 430, { "rewards", 0.62 }, { "week", 0.38 } }, { 400, { "badges", 1, kind = "box" } } }
-        k.header = dated(title({ today = "Tonight", month = "This Moon", about = "The Stargazer", shelf = "The Night Shelf", home = "More Stars" }, 46, 92, 80, { title = true, bold = true, color = k.ink, w = 980 }), 50, 142, 38, { color = k.dim })
+        k.header = dated(title({ today = "Tonight", month = "This Moon", year = "Around the Sun", about = "The Stargazer", shelf = "The Night Shelf", home = "More Stars" }, 46, 92, 80, { title = true, bold = true, color = k.ink, w = 980 }), 50, 142, 38, { color = k.dim })
         k.plans.about = two("box", "box")
     end,
     academic = function(k)
         k.region = { 26, 152, 1212, 1136 }
-        k.header = dated(title({ today = "Attendance", month = "Monthly Ledger", about = "Reader's File", shelf = "The Stacks", home = "Appendix" }, 300, 76, 58, { face = "caps", title = true, color = "#3B270B", align = "center", w = 440 }), 300, 114, 32, { face = "alt", color = "#3B270B", align = "center", w = 420 })
+        k.header = dated(title({ today = "Attendance", month = "Monthly Ledger", year = "Annual Report", about = "Reader's File", shelf = "The Stacks", home = "Appendix" }, 300, 76, 58, { face = "caps", title = true, color = "#3B270B", align = "center", w = 440 }), 300, 114, 32, { face = "alt", color = "#3B270B", align = "center", w = 420 })
         k.plans.about = two("box2", nil, -1)
     end,
     cottage = function(k)
         k.region = { 28, 196, 1208, 1094 }
-        k.header = dated(title({ today = "Today's garden", month = "The harvest", about = "The gardener", shelf = "The bookshed", home = "By the gate" }, 252, 94, 64, { title = true, color = "#FFF7E2", align = "center", w = 360 }), 252, 136, 32, { color = "#FFF7E2", align = "center", w = 340 })
+        k.header = dated(title({ today = "Today's garden", month = "The harvest", year = "The year's harvest", about = "The gardener", shelf = "The bookshed", home = "By the gate" }, 252, 94, 64, { title = true, color = "#FFF7E2", align = "center", w = 360 }), 252, 136, 32, { color = "#FFF7E2", align = "center", w = 340 })
         k.plans.about = two("box2")
     end,
     gothic = function(k)
         k.region, k.grow = { 58, 164, 1148, 1112 }, 1.08
-        k.header = title({ today = "Tonight’s Devotion", month = "The Month’s Conquests", about = "Your Dark Heart", shelf = "The Forbidden Shelf", home = "One More Secret" }, 632, 134, 56, { title = true, bold = true, color = k.ink, align = "center", w = 900, edge = "#1B0A14", reach = 4 })
+        k.header = title({ today = "Tonight’s Devotion", month = "The Month’s Conquests", year = "A Year of Surrender", about = "Your Dark Heart", shelf = "The Forbidden Shelf", home = "One More Secret" }, 632, 134, 56, { title = true, bold = true, color = k.ink, align = "center", w = 900, edge = "#1B0A14", reach = 4 })
         k.plans.about = two("box2", "box2")
     end,
     rose = function(k)
         k.region, k.grow = { 44, 180, 1176, 1100 }, 1.08
-        k.header = title({ today = "The Day’s Particulars", month = "The Social Calendar", about = "A Portrait of Our Reader", shelf = "The Private Library", home = "A Postscript" }, 632, 150, 84, { title = true, color = k.ink, align = "center", w = 900 })
+        k.header = title({ today = "The Day’s Particulars", month = "The Social Calendar", year = "The Season in Review", about = "A Portrait of Our Reader", shelf = "The Private Library", home = "A Postscript" }, 632, 150, 84, { title = true, color = k.ink, align = "center", w = 900 })
         k.plans.about = two(nil, "box2")
         k.plans.about.pages[1][1][1] = 340
     end,
     plain = function(k)
         k.region = { 40, 152, 1184, 1130 }
-        local names = { today = "Today", month = "The Month in Review", about = "People", shelf = "Books", home = "Continued" }
+        local names = { today = "Today", month = "The Month in Review", year = "The Year in Review", about = "People", shelf = "Books", home = "Continued" }
         k.header = function(_, q, tab)
             q:put("The Moody Shelf", 632, 74, 72, { face = "mast", title = true, color = k.ink, align = "center", w = 600 })
             q:rect(40, 88, 1184, 5, k.ink); q:rect(40, 97, 1184, 2, k.ink); q:rect(40, 134, 1184, 2, k.ink)

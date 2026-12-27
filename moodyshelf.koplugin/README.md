@@ -1,4 +1,4 @@
-# MoodyShelf 0.9.3
+# MoodyShelf 0.9.4
 
 A customizable reading dashboard for KOReader. Works on its own, or alongside Simple UI.
 
@@ -18,7 +18,9 @@ Replace the old `moodyshelf.koplugin` folder with this one and restart. Your set
 ## Using it
 - Tabs: Home, Today, Month, About you, Bookshelf.
 - Month: tap a day to see what you read. The arrows go back to earlier months. A gold badge marks the day you finished a book.
-- The arrow at the top opens KOReader's own menu. Everything you can customize is there, under Tools > MoodyShelf.
+- Your year in books: tap the button at the bottom of Month. Swipe or use the arrows at the bottom to turn the page, and the arrows beside the year to see other years. Tap Month to go back. Books you imported or added yourself count toward books, pages, authors and ratings; hours and streaks come from KOReader.
+- The arrow at the top opens KOReader's own menu. Everything you can customize is there, under Tools > MoodyShelf. To hide the arrow: Tools > MoodyShelf > Theme. Swiping down from the top edge still opens the menu.
+- When you finish a book it stays on Home until you open the next one. To turn that off: Tools > MoodyShelf > Reading history.
 - Tap a book to open it. Long-press for stars, TBR, did not finish, favorite, genres, moods, spine or cover, and removal.
 - Tap Today's goal to change the daily goal (30 minutes to start with).
 - To leave: tap Close, or swipe down in the middle of the screen. It asks first.

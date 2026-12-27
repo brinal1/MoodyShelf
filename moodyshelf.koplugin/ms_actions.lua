@@ -586,6 +586,9 @@ local function sections(app)
         { text = "Theme", about = Store.theme().name, items = function(update) local items = {
             { text = "Choose a theme", mandatory = Store.theme().name, callback = function() themes(app) end },
             { text = "Colors", callback = function() colors(app) end },
+            { text = "Arrow at the top that opens the menu", mandatory = yes("menu_arrow", true), callback = function()
+                Store.set("menu_arrow", not Store.get("menu_arrow", true)); app:refresh(); update()
+                if not Store.get("menu_arrow", true) then toast("Swipe down from the top edge to open the menu") end end },
             { text = "Color KOReader's menu to match", mandatory = yes("menu_match", true), callback = function() Store.set("menu_match", not Store.get("menu_match", true)); update(); UIManager:setDirty("all", "ui") end },
             { text = "Fonts, wallpaper, symbols and widget look", callback = function() look(app) end },
         }
@@ -655,6 +658,7 @@ local function sections(app)
                 spin("Shelves per page", Store.get("shelf_rows", 3), 2, 5, 1, nil, function(v) Store.set("shelf_rows", v); app:refresh(); update() end) end },
         } end },
         { text = "Reading history", items = function(update) return {
+            { text = "Keep a finished book on Home until the next one", mandatory = yes("keep_finished", true), callback = function() Store.set("keep_finished", not Store.get("keep_finished", true)); app:refresh(); update() end },
             { text = "Opened by accident? Clean up", callback = function() cleanup(app) end },
             { text = "Removed books (undo)", callback = function() removed(app) end },
             { text = "Import from Goodreads or StoryGraph", callback = function() importHistory(app) end },

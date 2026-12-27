@@ -339,13 +339,42 @@ function Data.month(offset)
     return Data.months[key]
 end
 
--- The book being read: most recently opened first.
+function Data.year(y)
+    if not Data.year_cache or Data.year_cache.of ~= Data.day_books then Data.year_cache = { of = Data.day_books } end
+    if not Data.year_cache[y] then Data.year_cache[y] = Core.year(y, Data.books, Data.stats.days, Data.stats.pages) end
+    return Data.year_cache[y]
+end
+-- The years with a finished book or any reading in them, oldest first.
+function Data.years()
+    if not Data.year_list or Data.year_list.of ~= Data.day_books then
+        local seen_year, list, this = {}, { of = Data.day_books }, tonumber(os.date("%Y"))
+        local function add(d)
+            local y = d and tonumber(d:match("^(%d%d%d%d)%-"))
+            if y and y >= 1950 and y <= this and not seen_year[y] then seen_year[y] = true; list[#list + 1] = y end
+        end
+        for _, b in ipairs(Data.books) do if b.status == "finished" then add(b.finished_on) end end
+        for d, secs in pairs(Data.stats.days) do if secs >= 60 then add(d) end end
+        table.sort(list)
+        Data.year_list = list
+    end
+    return Data.year_list
+end
+
+-- The book being read: most recently opened first. A book just finished stays
+-- until another one is opened, so that its ending can be enjoyed.
 function Data.current()
-    local best
+    local best, done
     for _, b in ipairs(Data.books) do
         if b.status == "reading" and b.source ~= "import" and (not best or (b.last or 0) > (best.last or 0)) then best = b end
+        if b.status == "finished" and (b.last or 0) > 0 and (not done or b.last > done.last) then done = b end
     end
+    if done and Store.get("keep_finished", true) and (not best or done.last > (best.last or 0)) then return done end
     return best
+end
+-- How far along a book is, 0 to 1.
+function Data.progress(b)
+    if b.status == "finished" then return 1 end
+    return math.max(0, math.min(1, b.percent or (b.pages and b.pages > 0 and (b.pages_read or 0) / b.pages) or 0))
 end
 
 function Data.ensure()
