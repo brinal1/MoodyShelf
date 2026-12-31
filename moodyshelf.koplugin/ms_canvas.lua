@@ -5,6 +5,24 @@ local Screen = require("device").screen
 local TextWidget = require("ui/widget/textwidget")
 local Theme = require("ms_theme")
 local Emblem = require("ms_emblem")
+--[[ KOReader 2026.07 and earlier look for every interface font in KOReader's own fonts folder, so a
+font with a full path, like the ones in this plugin, is not found. Newer versions take the path as it is.
+Here a full path works in all of them; other fonts are looked up as always. ]]
+local FontList = require("fontlist")
+if not Font.moodyshelf_paths then
+    Font.moodyshelf_paths = true
+    local getFace = Font.getFace
+    Font.getFace = function(self, font, size, faceindex)
+        local name = font and (self.fontmap[font] or font)
+        if type(name) ~= "string" or name:sub(1, 1) ~= "/" then return getFace(self, font, size, faceindex) end
+        local dir = FontList.fontdir
+        FontList.fontdir = "" -- "" .. "/" .. "/full/path"
+        local ok, face = pcall(getFace, self, font, size, faceindex)
+        FontList.fontdir = dir
+        return ok and face or nil
+    end
+end
+
 
 local Canvas = {}
 Canvas.__index = Canvas
@@ -175,9 +193,17 @@ function Canvas:ascent(size, o)
 end
 
 -- TextWidget can only blend gray, so draw it into a mask and color the mask.
+-- The mask only works in black and white. Plugins like Appearance give every text in KOReader a color of
+-- their own while it is painted; these texts keep theirs, whatever anyone tries to set.
+function Canvas.stencil(class)
+    local own = class:extend{ fgcolor = BB.COLOR_WHITE, bgcolor = BB.COLOR_BLACK }
+    own.__newindex = function(t, k, v) if k ~= "fgcolor" and k ~= "bgcolor" then rawset(t, k, v) end end
+    return own
+end
+local StencilText = Canvas.stencil(TextWidget)
 local function textMask(self, str, size, o, max_w)
     local face, bold = self:face(size, o.title, o.bold)
-    local t = TextWidget:new{ text = str, face = face, bold = bold, padding = 0, max_width = max_w and math.floor(max_w), fgcolor = BB.COLOR_WHITE }
+    local t = StencilText:new{ text = str, face = face, bold = bold, padding = 0, max_width = max_w and math.floor(max_w) }
     local sz = t:getSize()
     if sz.w <= 0 or sz.h <= 0 then t:free(); return nil, 0, 0 end
     local pad = math.ceil(sz.h * 0.22) -- slanted letters reach past their own width

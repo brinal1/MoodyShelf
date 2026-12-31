@@ -38,6 +38,99 @@ function Core.makeKey(title, author)
     return Core.norm(t) .. "|" .. Core.norm(a):gsub(" ", "")
 end
 
+-- ---------------------------------------------------------------- series
+-- "Name #2", "Name, Book 2", "Name Vol. 2" -> name, 2. Nothing when there is no number.
+function Core.splitSeries(s)
+    s = trim((s or ""):gsub(";.*$", ""))
+    local name, n = s:match("^(.-),?%s*#%s*(%d+%.?%d*)")
+    if not name then name, n = s:match("^(.-),?%s+[Bb]ook%s+(%d+%.?%d*)") end
+    if not name then name, n = s:match("^(.-),?%s+[Vv]ol%a*%.?%s+(%d+%.?%d*)") end
+    name = name and trim(name)
+    if name and name ~= "" then return name, tonumber(n) end
+end
+-- Goodreads writes "Title (Series, #2)": the title alone, the series, the number.
+function Core.titleSeries(title)
+    local t, inside = (title or ""):match("^(.-)%s*%((.-)%)%s*$")
+    if not t or t == "" then return title end
+    local name, n = Core.splitSeries(inside)
+    if name then return t, name, n end
+    return title
+end
+function Core.seriesKey(name)
+    local k = Core.norm(name):gsub("^the ", "")
+    for _, w in ipairs({ " series", " trilogy", " saga", " duology", " duet", " quartet", " cycle", " chronicles" }) do
+        if #k > #w + 2 and k:sub(-#w) == w then k = k:sub(1, -#w - 1) break end
+    end
+    return k
+end
+-- Every series, its books in reading order. at: the last time one of them was read.
+function Core.allSeries(books)
+    local by, out = {}, {}
+    for _, b in ipairs(books) do
+        if b.series then
+            local key = Core.seriesKey(b.series)
+            local s = by[key]
+            if not s then s = { key = key, name = b.series, books = {}, read = 0, at = "" }; by[key] = s; out[#out + 1] = s end
+            s.books[#s.books + 1] = b
+            if b.status == "finished" then s.read = s.read + 1 end
+            local at = b.finished_on or (b.last and b.last > 0 and os.date("%Y-%m-%d", b.last)) or ""
+            if at > s.at then s.at = at end
+        end
+    end
+    for _, s in ipairs(out) do
+        table.sort(s.books, function(x, y)
+            local a, b = x.series_n or 1e6, y.series_n or 1e6
+            if a ~= b then return a < b end
+            return x.key < y.key
+        end)
+        s.author = s.books[1].authors and s.books[1].authors[1]
+        local have, top = {}, 0
+        for i, b in ipairs(s.books) do
+            if not s.next and b.status ~= "finished" and b.status ~= "dnf" then s.next, s.next_i = b, i end
+            local n = b.series_n
+            if n then have[math.floor(n)] = true; top = math.max(top, math.floor(n)) end
+        end
+        s.missing = {}
+        if top <= 60 then for i = 1, top do if not have[i] then s.missing[#s.missing + 1] = i end end end
+    end
+    return out
+end
+
+-- ---------------------------------------------------------------- search
+local PLAIN = {}
+for to, from in pairs({ a = "àáâãäåāÀÁÂÃÄÅĀ", c = "çćčÇĆČ", e = "èéêëēėęÈÉÊËĒ", i = "ìíîïīÌÍÎÏ", n = "ñńÑŃ", o = "òóôõöøōÒÓÔÕÖØŌ", s = "śšŠŚ", u = "ùúûüūÙÚÛÜ", y = "ýÿÝ", z = "žźżŽŹŻ", l = "łŁ" }) do
+    for ch in from:gmatch("[\194-\244][\128-\191]*") do PLAIN[ch] = to end
+end
+function Core.fold(s)
+    s = (s or ""):gsub("’", ""):gsub("‘", ""):gsub("'", ""):gsub("[\194-\244][\128-\191]*", PLAIN)
+    return Core.norm(s)
+end
+-- Books with every word of the query in the title, author, series or genres; titles first.
+function Core.search(books, query)
+    local words, whole, out = {}, Core.fold(query), {}
+    for w in whole:gmatch("%S+") do words[#words + 1] = w end
+    if #words == 0 then return out end
+    for _, b in ipairs(books) do
+        local title = Core.fold(b.title)
+        local hay = title .. " " .. Core.fold(table.concat(b.authors or {}, " ")) .. " " .. Core.fold(b.series) .. " " .. Core.fold(table.concat(b.genres or {}, " "))
+        local ok = true
+        for _, w in ipairs(words) do if not hay:find(w, 1, true) then ok = false break end end
+        if ok then
+            local at = title:find(whole, 1, true)
+            out[#out + 1] = { b = b, rank = at == 1 and 1 or at and 2 or 3, series = b.series and Core.seriesKey(b.series) or "", n = b.series_n or 0, title = title }
+        end
+    end
+    table.sort(out, function(x, y)
+        if x.rank ~= y.rank then return x.rank < y.rank end
+        if x.series ~= y.series then return x.series > y.series end -- a series stays together
+        if x.n ~= y.n then return x.n < y.n end
+        if x.title ~= y.title then return x.title < y.title end
+        return x.b.key < y.b.key
+    end)
+    for i, r in ipairs(out) do out[i] = r.b end
+    return out
+end
+
 function Core.hash(s)
     local h = 5381
     for i = 1, #s do h = (h * 33 + s:byte(i)) % 4294967296 end
@@ -669,6 +762,17 @@ function Core.recommend(books, offset, count)
         end
     end
     table.sort(list, function(x, y) if x.score ~= y.score then return x.score > y.score end return x.book.key < y.book.key end)
+    if #list == 0 then -- nothing unread: the books that were opened and left, the least read ones first
+        local now
+        for _, b in ipairs(books) do if b.status == "reading" and (b.last or 0) > (now and now.last or 0) then now = b end end
+        for _, b in ipairs(books) do
+            if b.status == "reading" and b.file and b ~= now then
+                local p = b.percent or 0
+                list[#list + 1] = { book = b, score = -p, reason = p < 0.05 and "You've only opened this one" or "You're " .. math.floor(p * 100 + 0.5) .. "% in. Pick it back up?" }
+            end
+        end
+        table.sort(list, function(x, y) if x.score ~= y.score then return x.score > y.score end return x.book.key < y.book.key end)
+    end
     if #list == 0 then return {}, 0 end
     local out = {}
     for i = 0, math.min(count, #list) - 1 do out[#out + 1] = list[(offset + i) % #list + 1] end
@@ -738,6 +842,8 @@ function Core.importCSV(text)
             if rating and rating > 0 then b.rating = math.max(1, math.min(5, math.floor(rating + 0.5))) end
             b.finished_on = b.status == "finished" and isoDate(get("date read") or get("last date read")) or nil
             b.pages = tonumber(get("number of pages") or "")
+            local review = get("my review") or get("review")
+            if review then b.review = trim((review:gsub("<br%s*/?>", "\n"):gsub("<[^>]+>", ""):gsub("&quot;", '"'):gsub("&#39;", "'"):gsub("&amp;", "&"))) end
             b.tags = table.concat({ get("bookshelves") or "", get("moods") or "", get("tags") or "" }, "\n")
             b.key = Core.makeKey(b.title, b.author)
             out[#out + 1] = b
