@@ -70,10 +70,16 @@ local SAYS = {
     plain = function(n, w, a) return "A local reader finished " .. n .. " " .. w .. ", neighbors confirmed. " .. (a and "Sources point to a soft spot for " .. a .. "." or "No favorite author could be named at press time.") end,
     receipt = function(n, w, a) return "Thank you for " .. n .. " " .. w .. ". " .. (a and a .. ", again? " or "") .. "No refunds on lost sleep." end,
     casefile = function(n, w, a, of) return "The subject finished " .. n .. " " .. w .. ". " .. (a and a .. " turns up in " .. of .. " of them. That is no coincidence." or "There is no pattern. That is suspicious.") end,
+    wizard = function(n, w, a) return "The apprentice has mastered " .. n .. " " .. w .. ". " .. (a and "The strongest magic came from " .. a .. "." or "No two spells were alike.") end,
+    jams = function(n, w, a) return "You had " .. n .. " in heavy rotation " .. w .. ". " .. (a and a .. " stayed at number one." or "No artist held the top spot.") end,
+    lace = function(n, w, a) return "You stayed up late with " .. n .. " " .. w .. ". " .. (a and "And you keep going home with " .. a .. "." or "You never kissed and told.") end,
+    yarn = function(n, w, a) return "You bound off " .. n .. " " .. w .. ". " .. (a and "You keep casting on " .. a .. "." or "No two were from the same pattern.") end,
     brigand = function(n, w, a) return "The brigand made off with " .. n .. " " .. w .. " and returned none. " .. (a and a .. " has hired extra guards." or "No author was spared.") end,
 }
 local TITLES = { dragon = "The Chronicle of the Year", coquette = "My year, with love", owl = "Around the Sun", academic = "Annual Report", cottage = "The year's harvest",
-    gothic = "A Year of Surrender", rose = "The Season in Review", plain = "The Year in Review", receipt = "ANNUAL STATEMENT", casefile = "Closed Cases", brigand = "A Year of Plunder" }
+    gothic = "A Year of Surrender", rose = "The Season in Review", plain = "The Year in Review", receipt = "ANNUAL STATEMENT", casefile = "Closed Cases", brigand = "A Year of Plunder",
+    wizard = "A Year of Magic", wizard_bw = "A Year of Magic", yarn = "A year of yarn", lace = "A year of late nights", jams = "Greatest Hits" }
+SAYS.wizard_bw = SAYS.wizard
 Year.TITLES = TITLES
 function Year.says(style, d)
     local past = d.year < Year.this()

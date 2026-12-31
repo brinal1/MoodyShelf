@@ -13,6 +13,7 @@ local Screen = Device.screen
 local Canvas = require("ms_canvas")
 local Shelf = require("ms_shelf")
 local Store = require("ms_store")
+local Refresh = require("ms_store").Refresh
 local Theme = require("ms_theme")
 local S = Canvas.S
 
@@ -31,14 +32,38 @@ function Page:init()
     end
 end
 function Page:getSize() return self.dimen end
+-- How many menus lie under this page, of ours or KOReader's own: with any, it is a submenu.
+function Page:under()
+    local n = 0
+    for _, w in ipairs(UIManager._window_stack or {}) do
+        local it = w.widget
+        if it == self then return n end
+        if it.name == Page.name or not (it.covers_fullscreen or it.toast or it.invisible) then n = n + 1 end
+    end
+    return 0
+end
+-- The X leaves the menus altogether, the arrow only this page.
+function Page:leave()
+    local all = {}
+    for _, w in ipairs(UIManager._window_stack or {}) do if w.widget.name == Page.name then table.insert(all, 1, w.widget) end end
+    for _, p in ipairs(all) do UIManager:close(p) end
+    return true
+end
 function Page:drop() if self.cache then self.cache:free(); self.cache = nil end end
 function Page:paintTo(bb, x, y)
     if not self.cache then self:render(bb:getType()) end
     bb:blitFrom(self.cache, x, y, 0, 0, self.dimen.w, self.dimen.h)
 end
+-- A setting may have changed the look or the words of the pages underneath: they draw themselves anew.
+function Page:others()
+    for _, w in ipairs(UIManager._window_stack or {}) do
+        if w.widget ~= self and w.widget.name == Page.name then w.widget:drop() end
+    end
+end
 function Page:update()
     self:drop()
-    UIManager:setDirty(self, "ui", nil, true)
+    self:others()
+    UIManager:setDirty(self, Refresh.touch(), nil, true)
 end
 
 local function height(row)
@@ -53,6 +78,7 @@ function Page:row(c, r, x, y, w, h)
     local t = c.theme
     if r.draw then return r.draw(c, x, y, w, h) end
     local ink, quiet = t.text, t.muted
+    local right_edge, left_edge = x + w, x
     local function mid(size, o) return y + (h - select(2, c:measure("Ag", size, o))) / 2 end
     if r.head then
         local lx = x
@@ -76,6 +102,7 @@ function Page:row(c, r, x, y, w, h)
         c:rect(tx, y + h - 1, tw, 1, Theme.mix(t.card, t.border, 0.45))
     else
         local right = x + w
+        if r.icon then require("ms_art").icon(c, r.icon, x + S(16), y + h / 2, S(34)); x = x + S(42) end
         if r.more then
             local cy = y + h / 2
             c:stroke({ { right - S(7), cy - S(5) }, { right - S(2), cy }, { right - S(7), cy + S(5) } }, false, S(2), t.accent)
@@ -88,13 +115,14 @@ function Page:row(c, r, x, y, w, h)
             right = right - d - S(10)
         end
         local mw = 0
-        if r.mandatory and r.mandatory ~= "" then
+        if (r.mandatory == "on" or r.mandatory == "off") and require("ms_art").mark(c, r.mandatory == "on", right, y + h / 2) then mw = S(36)
+        elseif r.mandatory and r.mandatory ~= "" then
             mw = c:text(r.mandatory, x + (right - x) * 0.4, mid(13), { size = 13, color = quiet, align = "right", w = (right - x) * 0.6 }) + S(10)
         end
         c:text(r.text, x, mid(16), { size = 16, color = r.dim and quiet or ink, w = right - x - mw })
-        c:rect(x, y + h - 1, w, 1, Theme.mix(t.card, t.border, 0.45))
+        c:rect(x, y + h - 1, right_edge - x, 1, Theme.mix(t.card, t.border, 0.45))
     end
-    if r.callback or r.hold then c:zone(x - S(10), y, w + S(20), h, r.callback, r.hold or r.callback) end
+    if r.callback or r.hold then c:zone(left_edge - S(10), y, w + S(20), h, r.callback, r.hold or r.callback) end
 end
 
 function Page:render(bbtype)
@@ -118,10 +146,23 @@ function Page:render(bbtype)
     local bx, by = w - m - q, top / 2
     c:rrect(bx - q, by - q, 2 * q, 2 * q, q, Theme.resolve(t, "btn"))
     for _, s in ipairs({ -1, 1 }) do c:stroke({ { bx - S(5), by - s * S(5) }, { bx + S(5), by + s * S(5) } }, false, S(2.5), Theme.resolve(t, "btn_text")) end
-    c:emblem(m + S(12), by, S(12), { detail = t.card })
-    c:text(self.title, m + S(32), (top - th) / 2, { size = 21, title = true, bold = true, color = t.heading, w = w - 2 * m - S(80) })
+    local tx = m
+    if self:under() > 0 then
+        local ax, on = m + q, Theme.resolve(t, "btn_text")
+        c:rrect(ax - q, by - q, 2 * q, 2 * q, q, Theme.resolve(t, "btn"))
+        c:stroke({ { ax - S(1), by - S(6) }, { ax - S(7), by }, { ax - S(1), by + S(6) } }, false, S(2.5), on)
+        c:stroke({ { ax - S(6), by }, { ax + S(7), by } }, false, S(2.5), on)
+        tx = m + 2 * q + S(10)
+    end
+    local room = w - tx - m - 2 * q - S(12)
+    if tx == m or c:measure(self.title, 21, { title = true, bold = true }) + S(32) <= room then -- the arrow and the words come first
+        c:emblem(tx + S(12), by, S(12), { detail = t.card })
+        tx, room = tx + S(32), room - S(32)
+    end
+    c:text(self.title, tx, (top - th) / 2, { size = 21, title = true, bold = true, color = t.heading, w = room })
     c:rect(0, top, w, S(2), t.border)
-    c:zone(w - m - S(50), 0, m + S(50), top, function() self:onClose() end)
+    c:zone(w - m - S(50), 0, m + S(50), top, function() self:leave() end)
+    if self:under() > 0 then c:zone(0, 0, m + 2 * q + S(12), top, function() self:onClose() end) end
     -- split into pages
     local rows = self.rows(self)
     local function split(room)
@@ -167,12 +208,13 @@ function Page:onSwipe(_, ges)
 end
 function Page:onNextPage() if self.page < (self.pages or 1) then self.page = self.page + 1; self:update() end return true end
 function Page:onPrevPage() if self.page > 1 then self.page = self.page - 1; self:update() end return true end
-function Page:onShow() Page.open_count = (Page.open_count or 0) + 1; UIManager:setDirty(self, "flashui", nil, true) return true end
+function Page:onShow() Page.open_count = (Page.open_count or 0) + 1; UIManager:setDirty(self, Refresh.change(), nil, true) return true end
 function Page:onClose() UIManager:close(self) return true end
 function Page:onCloseWidget()
     Page.open_count = math.max(0, (Page.open_count or 1) - 1)
     self:drop()
-    UIManager:setDirty(nil, "ui")
+    self:others()
+    UIManager:setDirty(nil, Refresh.change(), nil, true)
     if self.on_close then self.on_close() end
 end
 function Page:onShowingReader() UIManager:close(self) end

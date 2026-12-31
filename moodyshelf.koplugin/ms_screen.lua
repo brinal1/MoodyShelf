@@ -9,11 +9,13 @@ local Widget = require("ui/widget/widget")
 local logger = require("logger")
 local Screen = Device.screen
 
+local Core = require("ms_core")
 local Canvas = require("ms_canvas")
 local Data = require("ms_data")
 local Scene = require("ms_scene")
 local Shelf = require("ms_shelf")
 local Store = require("ms_store")
+local Refresh = require("ms_store").Refresh
 local Theme = require("ms_theme")
 local W = require("ms_widgets")
 local S = Canvas.S
@@ -154,7 +156,7 @@ function Dash:header(c)
     c:zone(ax - S(24), 0, aw + S(48), h, function() self:showMenu() end)
     end
 
-    button(c, "Close", w - m, S(6), { right = true, tap = function() self:onAskClose() end })
+    if not self.home then button(c, "Close", w - m, S(6), { right = true, tap = function() self:onAskClose() end }) end
     local ok, battery = pcall(function() return Device:getPowerDevice():getCapacity() end)
     if ok and battery then
         local label = battery .. "%"
@@ -325,34 +327,71 @@ function Dash:drawShelf(c, top, bottom)
     local m = S(14)
     local w = self.body.dimen.w - 2 * m
     local x, y, rh = m, top, 0
+    local top_y = y
     for _, f in ipairs(Shelf.FILTERS) do
-        local n = Data.summary.counts[f.id]
-        local label = f.name .. " " .. n
+        local label = f.name .. " " .. Shelf.count(f.id)
         local bw = c:measure(label, 12, { bold = true }) + S(16)
         if x + bw > m + w then x = m; y = y + rh + S(8) end
-        local _, h = button(c, label, x, y, { size = 12, w = bw, on = self.filter == f.id, tap = function() self.filter = f.id; self.page = 1; self:refresh() end })
+        local _, h = button(c, label, x, y, { size = 12, w = bw, on = not self.query and self.filter == f.id, tap = function() self:setFilter(f.id) end })
         x, rh = x + bw + S(6), h
     end
-    y = y + rh + S(14)
-    local styles = { covers = "Covers", spines = "Spines", random = "Mixed", custom = "My mix" }
+    if y > top_y then x = x + S(12) else x, y = m, y + rh + S(14) end
+    local series = self.filter == "series" and not self.query
+    local list = self.query and Core.search(Data.books, self.query) or series and Shelf.allSeries() or Shelf.select(Data.books, self.filter)
+    local style = Store.get("shelf_style", "random")
+    local styles = Shelf.STYLES
     local sorts = { recent = "Newest", title = "Title", author = "Author" }
-    local bw = button(c, "View: " .. styles[Store.get("shelf_style", "random")], m, y, { size = 12, tap = function() self.actions.shelfStyle(self) end })
-    local bw2, bh = button(c, "Sort: " .. sorts[Store.get("shelf_sort", "recent")], m + bw + S(8), y, { size = 12, tap = function() self.actions.shelfSort(self) end })
-    if Store.get("shelf_style", "random") == "random" then
-        button(c, "Shuffle", m + bw + bw2 + S(16), y, { size = 12, tap = function()
-            Store.set("shelf_seed", Store.get("shelf_seed", 1) + 1); self:refresh() end })
+    local function control(label, on, tap)
+        local bw = c:measure(label, 12, { bold = on }) + S(20)
+        if x > m and x + bw > m + w then x = m; y = y + rh + S(8) end
+        button(c, label, x, y, { size = 12, w = bw, on = on, tap = tap })
+        x = x + bw + S(8)
     end
-    y = y + bh + S(12)
-    local list = Shelf.select(Data.books, self.filter)
+    if self.picked then
+        control(self.picked.n .. " selected", true, function() self.actions.picked(self) end)
+        control("What to do…", false, function() self.actions.picked(self) end)
+        control("Select all", false, function() self:pickAll(list) end)
+        control("Cancel", false, function() self:endPick() end)
+    elseif self.query then
+        control(Shelf.queryLabel(self.query) .. ": " .. #list .. " found", true, function() self.actions.search(self) end)
+        control("Clear", false, function() self:search(nil) end)
+    else control("Search", false, function() self.actions.search(self) end) end
+    if not self.picked then -- while selecting, nothing else to press
+        if not series then control("View: " .. styles[style], false, function() self.actions.shelfStyle(self) end) end
+        if not self.query then control("Sort: " .. sorts[Store.get("shelf_sort", "recent")], false, function() self.actions.shelfSort(self) end) end
+        if style == "random" and not series and not self.query then control("Shuffle", false, function()
+            Store.set("shelf_seed", Store.get("shelf_seed", 1) + 1); self:refresh() end) end
+    end
+    y = y + rh + S(12)
     if #list == 0 then
         self.pages, self.page = 1, 1
-        W.frame(c, m, y + S(30), w, S(100))
-        c:paragraph(({ tbr = "Your TBR is empty. Long-press a book in Unread to add it.", dnf = "Nothing here. Long-press a book to mark it as did not finish.",
-            fav = "No favorites yet. Long-press a book to rate it or make it a favorite." })[self.filter] or "No books here yet.",
-            m + S(20), y + S(50), w - S(40), 3, { size = 16, align = "center" })
+        W.frame(c, m, y + S(30), w, S(84))
+        c:paragraph(self.query and "Nothing found. Try part of a title, an author, a series or a genre." or Shelf.EMPTY[self.filter] or "No books here yet.",
+            m + S(20), y + S(48), w - S(40), 3, { size = 16, align = "center" })
         return
     end
     local nrows = Store.get("shelf_rows", 3)
+    if series then
+        nrows = math.min(nrows, 4)
+        self.pages = math.ceil(#list / nrows)
+        self.page = math.min(self.page, self.pages)
+        if self.pages > 1 then bottom = bottom - self:pagerH() end
+        local rh2, head = math.floor((bottom - y) / nrows), select(2, c:measure("Ag", 15, { title = true, bold = true })) + S(5)
+        for i = 1, nrows do
+            local s = list[(self.page - 1) * nrows + i]
+            if s then
+                local top, note = y + (i - 1) * rh2, Shelf.seriesNote(s)
+                local nw = c:measure(note, 12)
+                c:rrect(m, top - S(2), w, head, S(6), c.theme.card) -- readable on any picture
+                c:text(s.name, m + S(6), top, { size = 15, title = true, bold = true, w = w - nw - S(30) })
+                c:text(note, m + w - nw - S(6), top + S(3), { size = 12, w = nw + S(2) })
+                c:zone(m, top - S(4), w, head + S(4), function() self.actions.series(self, s.key) end)
+                Shelf.seriesRow(c, s, m + S(6), top + head, w - S(12), rh2 - head - S(Shelf.PLANK) - S(14), nil, i)
+            end
+        end
+        if self.pages > 1 then self:pager(c, bottom + S(3)) end
+        return
+    end
     local gap = S(Shelf.PLANK) + S(14)
     local row_h = math.floor((bottom - y) / nrows) - gap
     local pages = Shelf.pack(list, w - S(12), row_h, nrows)
@@ -400,9 +439,18 @@ function Dash:schedule()
     UIManager:unschedule(self.tick)
     UIManager:scheduleIn(61 - tonumber(os.date("%S")), self.tick)
 end
+-- Nothing to keep up to date while the device sleeps.
+function Dash:onSuspend() UIManager:unschedule(self.tick) end
 function Dash:onTick()
     if Dash.instance ~= self then return end
-    self:schedule()
+    -- without a clock on the page only the date matters: look again later, not every minute
+    if self.body.cache and not self.clock_at and not (self.ui and self.ui.document) then
+        local left = 86401 - (os.date("*t").hour * 3600 + os.date("*t").min * 60 + os.date("*t").sec)
+        UIManager:unschedule(self.tick)
+        UIManager:scheduleIn(math.min(left, 1800), self.tick)
+    else self:schedule() end
+    -- status bars of the book underneath may have drawn themselves over us
+    if self.ui and self.ui.document then UIManager:scheduleIn(1.5, function() if Dash.instance == self then UIManager:setDirty("all", "ui") end end) end
     if self.day and self.day ~= os.date("%d") then self.day = os.date("%d"); return self:reload() end
     -- leave the screen alone while a menu or dialog is open
     if not self.clock_at or not self.body.cache or UIManager:getTopmostVisibleWidget() ~= self then return end
@@ -422,7 +470,8 @@ end
 -- ---------------------------------------------------------------- app interface used by cards
 function Dash:refresh(flash)
     self.body:drop()
-    UIManager:setDirty(self, flash and "flashui" or "ui", nil, true)
+    if self.schedule and Dash.instance == self then self:schedule() end
+    UIManager:setDirty(self, Refresh.change(), nil, true)
 end
 function Dash:reload()
     Data.load()
@@ -432,7 +481,31 @@ end
 function Dash:turnMonth(by) self.month = math.min(0, self.month + by); self.page = 1; self:refresh() end
 function Dash:showDay(d) self.actions.day(self, d) end
 function Dash:showYear(y) self.tab = "month"; self.year = y; self.page = 1; self:refresh(true) end -- nil: back to the month
-function Dash:go(tab) self.tab = tab; self.year = nil; self.month = 0; self.page = 1; self:refresh(true) end
+-- ---- selecting several books
+function Dash:pick(b)
+    self.picked = { n = 0, keys = {} }
+    if self.tab ~= "shelf" or self.year then self.tab, self.year, self.page = "shelf", nil, 1; self.filter = b.status ~= "unread" and b.status or b.tbr and "tbr" or "unread" end
+    self:togglePick(b)
+end
+function Dash:togglePick(b)
+    local p = self.picked
+    if p.keys[b.key] then p.keys[b.key] = nil; p.n = p.n - 1 else p.keys[b.key] = true; p.n = p.n + 1 end
+    p.v = (p.v or 0) + 1
+    self:refresh()
+end
+function Dash:pickAll(list)
+    local p, books = self.picked, {}
+    for _, x in ipairs(list) do if x.books then for _, b in ipairs(x.books) do books[#books + 1] = b end else books[#books + 1] = x end end
+    local all = true
+    for _, b in ipairs(books) do if not p.keys[b.key] then all = false end end
+    p.keys, p.n, p.v = {}, 0, (p.v or 0) + 1
+    if not all then for _, b in ipairs(books) do if not p.keys[b.key] then p.keys[b.key] = true; p.n = p.n + 1 end end end -- all were ticked: none
+    self:refresh()
+end
+function Dash:endPick() self.picked = nil; self:refresh() end
+function Dash:setFilter(id) self.filter = id; self.query = nil; self.page = 1; self:refresh() end
+function Dash:search(q) self.query = q ~= "" and q or nil; self.tab = "shelf"; self.year = nil; self.page = 1; self:refresh() end
+function Dash:go(tab) self.tab = tab; self.year = nil; self.query = nil; self.picked = nil; self.month = 0; self.page = 1; self:refresh(true) end
 function Dash:peek(tab) if self.tab ~= tab or self.year then self.tab = tab; self.year = nil; self.page = 1; self:refresh() end end -- show the tab being edited
 function Dash:openShelf(filter) self.filter = filter; self:go("shelf") end
 function Dash:another(n) Store.set("next_offset", (Store.get("next_offset", 0) + n) % 100000); self:refresh() end
@@ -455,6 +528,7 @@ end
 
 -- KOReader's full menu, from whichever screen is underneath.
 function Dash:showMenu()
+    if not self.embedded and Store.get("arrow_opens", "panel") == "panel" then return require("ms_ui").panel(self.ui) end
     local FM, RUI = require("apps/filemanager/filemanager"), require("apps/reader/readerui")
     local ui = RUI.instance or FM.instance or self.ui
     if ui and ui.menu and ui.menu.onShowMenu then ui.menu:onShowMenu() end
@@ -475,16 +549,35 @@ function Dash:onHold(_, ges)
     if f then f() else self.actions.settings(self) end -- anywhere that isn't a book
     return true
 end
+-- The reader's own KOReader gestures come first: every swipe they set up there, then taps and
+-- holds where they don't meet anything of ours.
+function Dash:onGesture(ges)
+    if not self.embedded and self.ui and not self.ui.document and Store.get("own_gestures", true) then
+        local mine = (ges.ges == "tap" or ges.ges == "hold") and self.canvas and self.canvas:hit(ges.pos.x, ges.pos.y, "tap") ~= nil
+        if not mine and require("ms_ui").gesture(self.ui, ges) then return true end
+    end
+    return InputContainer.onGesture(self, ges)
+end
+-- The part of the top edge from which KOReader's menu is pulled down, too.
+function Dash:pulls(ges)
+    if ges.direction ~= "south" then return false end
+    local x, y = ges.pos.x / self.dimen.w, (ges.pos.y - (self.body.at_y or 0)) / self.dimen.h
+    if self.embedded then return ges.pos.y - (self.body.at_y or 0) < S(60) end
+    for _, name in ipairs({ "DTAP_ZONE_MENU", "DTAP_ZONE_MENU_EXT" }) do
+        local z = G_defaults and G_defaults:readSetting(name)
+        if type(z) == "table" and x >= z.x and x < z.x + z.w and y >= z.y and y < z.y + z.h then return true end
+    end
+    return y < 1 / 8
+end
+-- With nothing set up for a swipe, it does what it does in KOReader's own lists.
 function Dash:onSwipe(_, ges)
-    local pull = ges.direction == "south" and ges.pos.y - (self.body.at_y or 0) < S(60)
-    if not pull and require("ms_edge").handle(ges) then return true end
+    if self:pulls(ges) then return self:showMenu() end
+    if require("ms_edge").handle(ges) then return true end
     if ges.direction == "west" then return self:onNextPage() end
     if ges.direction == "east" then return self:onPrevPage() end
     if ges.direction == "south" then
-        -- from the top edge: the menu, as everywhere in KOReader. Elsewhere: leave.
-        if ges.pos.y - (self.body.at_y or 0) < S(60) then return self:showMenu() end
-        return self:onAskClose()
-    end
+        if not self.home then return self:onAskClose() end
+    elseif ges.direction ~= "north" then UIManager:setDirty("all", "full") end -- slanted
     return true
 end
 function Dash:onNextPage()
@@ -514,7 +607,14 @@ Dash.onSetDimensions = Dash.onScreenResize
 -- KOReader itself sends "Close" when shutting down, so only people get asked.
 function Dash:onAskClose()
     if self.year then self:showYear(nil) return true end -- first back to the month
+    if self.picked then self:endPick() return true end
+    if self.query then self:search(nil) return true end
+    if self.home then -- there is nowhere to leave to
+        if self.tab ~= "home" then self:go("home") elseif self.page > 1 then self:onPrevPage() end
+        return true
+    end
     self.actions.confirmClose(self) return true end
+function Dash:becomeHome() self.home = true; self:refresh() end
 function Dash:onClose()
     UIManager:close(self)
     return true
@@ -527,7 +627,7 @@ function Dash:onCloseWidget()
     Scene.free(self)
     Shelf.freeCovers()
     if Dash.instance == self then Dash.instance = nil end
-    UIManager:setDirty(nil, "full")
+    UIManager:setDirty(nil, "full", nil, true)
 end
 
 return Dash

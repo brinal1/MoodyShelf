@@ -9,7 +9,7 @@ Theme.FIELDS = {
 }
 -- Set only when the reader picks a color; otherwise they follow the rest of the theme.
 Theme.OPTIONAL = { "btn", "btn_text", "heading", "menu", "menu_text" }
-Theme.FRAMES = { "none", "single", "double", "studs", "scallop", "stitched", "corners" }
+Theme.FRAMES = { "none", "single", "double", "studs", "scallop", "stitched", "corners", "tacks" }
 Theme.BARS = { "style", "ribbon", "symbols", "plain" }
 Theme.FILLERS = { "flames", "lace", "stars", "books", "vine", "thorns", "gilded" }
 Theme.PATTERNS = { "none", "gingham", "stripes", "dots" }
@@ -37,6 +37,8 @@ Theme.FONTS = {
     ["PinyonScript-Regular.ttf"] = { name = "Pinyon Script", k = 1.15 },
     ["SpecialElite-Regular.ttf"] = { name = "Special Elite", k = 0.94 },
     ["CourierPrime-Regular.ttf"] = { name = "Courier Prime", k = 0.96, bold = "CourierPrime-Bold.ttf" },
+    ["ArchivoBlack-Regular.ttf"] = { name = "Archivo Black", k = 0.9, bold = false },
+    ["Poppins-Medium.ttf"] = { name = "Poppins", k = 0.92, bold = "Poppins-Bold.ttf" },
     ["Spectral-Medium.ttf"] = { name = "Spectral", k = 1.02, bold = "Spectral-Bold.ttf" },
 }
 
@@ -46,6 +48,8 @@ do
     here = ok and ffiUtil.realpath(here) or here
 end
 Theme.dir = here
+-- Where a style's pictures are: here, or in a theme that was downloaded.
+function Theme.root(style) return require("ms_packs").root(style) or here end
 
 Theme.builtin = {
     { style = "dragon", name = "Medieval Dragon", bg = "#1B0F14", card = "#F3E6CB", border = "#7A4A22", text = "#2E1A12", muted = "#715239", accent = "#A8281C", accent2 = "#5C6B3A", accent3 = "#C27A1E", earned = "#C8401C", gold = "#D09A2A",
@@ -92,6 +96,27 @@ Theme.builtin = {
       frame = "double", radius = 0, pattern = "none", emblem = "gem", mascot = "gem", filler = "gilded", bar = "style", card_style = "filled",
       style_title = "Almendra-Regular.ttf", style_font = "IMFePIrm28P.ttf", style_wall = nil,
       spines = { "#222222", "#EEEEEE", "#777777", "#BBBBBB", "#444444", "#DDDDDD", "#999999" } },
+    { style = "wizard", name = "The Wizard's Tower", bg = "#1C1747", card = "#F6EACB", border = "#A98A52", text = "#2B1B3D", muted = "#6A5560", accent = "#6A3FA0", accent2 = "#2F7D6B", accent3 = "#B5791B", earned = "#6A3FA0", gold = "#C9922A",
+      frame = "corners", radius = 4, pattern = "none", emblem = "star", mascot = "star", filler = "stars", bar = "style", card_style = "filled",
+      style_title = "Metamorphous-Regular.ttf", style_font = "IMFePIrm28P.ttf", style_wall = "wizard.png", ink = "wizard_bw",
+      spines = { "#5A3A96", "#7A1F33", "#1F5F52", "#C08A2E", "#2C3E7A", "#4A2A1C", "#D9C48F", "#8C4A6E" } },
+    -- the same tower in black and white: a switch of the theme above, not one of its own in the list
+    { style = "wizard_bw", of = "wizard", name = "The Wizard's Tower", bg = "#111111", card = "#FFFFFF", border = "#222222", text = "#000000", muted = "#555555", accent = "#222222", accent2 = "#777777", accent3 = "#A0A0A0", earned = "#777777", gold = "#222222",
+      frame = "double", radius = 4, pattern = "none", emblem = "star", mascot = "star", filler = "stars", bar = "style", card_style = "filled",
+      style_title = "Metamorphous-Regular.ttf", style_font = "IMFePIrm28P.ttf", style_wall = "wizard_bw.png",
+      spines = { "#222222", "#EEEEEE", "#777777", "#BBBBBB", "#444444", "#DDDDDD", "#999999" } },
+    { style = "jams", name = "Slow Jams", bg = "#6B2FA8", card = "#FFF0CC", border = "#1B1020", text = "#1B1020", muted = "#5B4A62", accent = "#C2142B", accent2 = "#27409A", accent3 = "#0F7A55", earned = "#17B8AA", gold = "#D98E0A",
+      frame = "tacks", radius = 4, pattern = "none", emblem = "zigzag", mascot = "zigzag", filler = "gilded", bar = "style", card_style = "filled",
+      style_title = "ArchivoBlack-Regular.ttf", style_font = "Poppins-Medium.ttf", style_wall = "jams.png",
+      spines = { "#D81E34", "#27409A", "#F7B32B", "#0F7A55", "#FF3E8F", "#1B1020", "#12B5A6", "#FFF0CC" } },
+    { style = "lace", name = "Black Lace", bg = "#F6A2B7", card = "#FFFAF5", border = "#8E5A66", text = "#1B1216", muted = "#553340", accent = "#A80334", accent2 = "#CE184C", accent3 = "#CC8719", earned = "#CD013A", gold = "#CC8719",
+      frame = "scallop", radius = 6, pattern = "none", emblem = "kiss", mascot = "kiss", filler = "lace", bar = "style", card_style = "filled",
+      style_title = "Elsie-Regular.ttf", style_font = "CormorantGaramond-SemiBoldItalic.ttf", style_wall = "lace.png",
+      spines = { "#A80334", "#1B1216", "#F07194", "#FFF4EC", "#CE184C", "#5E1329", "#DB962B", "#CD013A" } },
+    { style = "yarn", name = "Knit & Crochet", bg = "#3F696B", card = "#FBF3E2", border = "#C98F55", text = "#3B2A2A", muted = "#7A5F58", accent = "#B23A5E", accent2 = "#3F7F80", accent3 = "#C98A1E", earned = "#B23A5E", gold = "#C98A1E",
+      frame = "stitched", radius = 14, pattern = "none", emblem = "yarn", mascot = "yarn", filler = "lace", bar = "style", card_style = "filled",
+      style_title = "Delius-Regular.ttf", style_font = "Delius-Regular.ttf", style_wall = "yarn.png",
+      spines = { "#B23A5E", "#DDA032", "#7E9A6C", "#FBF3E2", "#E29A9A", "#5B4A7A", "#A8623A", "#2F5557" } },
 }
 function Theme.byStyle(id) for _, b in ipairs(Theme.builtin) do if b.style == id then return b end end end
 -- names used before 0.3
@@ -104,6 +129,18 @@ local function copy(t)
     return o
 end
 Theme.copy = copy
+
+-- Themes that come in color and in black and white. Returns the style of the other one, if there is one.
+function Theme.isInk(id) local b = Theme.byStyle(id); return b ~= nil and b.of ~= nil end
+function Theme.twin(id) local b = Theme.byStyle(id); return b and (b.of or b.ink) end
+-- The same look with its twin's colors; fonts, sizes and wallpaper choices stay.
+function Theme.swapped(t)
+    local b = Theme.byStyle(Theme.twin(t.style) or "")
+    if not b then return t end
+    local o = copy(b)
+    for _, k in ipairs({ "font", "title_font", "font_scale", "wallpaper", "wallpaper_fade" }) do o[k] = t[k] end
+    return o
+end
 
 function Theme.isHex(s) return type(s) == "string" and s:match("^#%x%x%x%x%x%x$") ~= nil end
 
@@ -132,6 +169,12 @@ function Theme.sanitize(t)
         t = up
     end
     t = deepen(t)
+    if t.emblem == "barrette" or t.mascot == "barrette" then -- the first Slow Jams
+        t = copy(t)
+        if t.emblem == "barrette" then t.emblem = "zigzag" end
+        if t.mascot == "barrette" then t.mascot = "zigzag" end
+        if t.frame == "stitched" and t.radius == 12 then t.frame, t.radius = "tacks", 4 end
+    end
     local base = Theme.byStyle(t.style) or Theme.byStyle("rose")
     local o = { style = Theme.byStyle(t.style) and t.style or nil }
     for _, f in ipairs(Theme.FIELDS) do o[f[1]] = Theme.isHex(t[f[1]]) and t[f[1]] or base[f[1]] end
@@ -171,7 +214,7 @@ end
 function Theme.wallpaperPath(t)
     if t.wallpaper == "none" then return nil end
     if t.wallpaper then return t.wallpaper end
-    return t.style_wall and Theme.dir .. "/wallpapers/" .. t.style_wall
+    return t.style_wall and Theme.root(t.style) .. "/wallpapers/" .. t.style_wall
 end
 -- Returns a font path (nil for KOReader's own), its size factor and its bold: a path, true (thicken it) or false.
 function Theme.fontFor(t, title)

@@ -16,11 +16,12 @@ local Store = require("ms_store")
 local Theme = require("ms_theme")
 
 local Scene = {}
+Scene.TALLEST = 2060 -- phones that unfold and 10:16 tablets; a longer page than that keeps the cards
 local ART_W, ART_UP, PAGE_H = 1264, 240, 1680
 local MIN_H, MAX_H = 1360, PAGE_H + ART_UP
 
 -- Widgets the picture tells itself; others chosen for Home follow on the next page.
-Scene.TELLS = { clock = true, current = true, today_time = true, today_pages = true, day_goal = true, next_read = true }
+Scene.TELLS = { clock = true, current = true, today_time = true, today_pages = true, day_goal = true, next_read = true, quotes = true }
 local function others() return require("ms_scenes") end
 local GOTHIC_LINES = { "Good girl.", "Good boy.", "Good reader.", "You were made for this.", "Again tomorrow, darling." }
 
@@ -38,8 +39,8 @@ function Scene.setLine(v) Store.set(lineKey(), v) end
 function Scene.wanted() return Store.get("home_scene", true) end
 function Scene.fits(w, h)
     local dh = h / (w / ART_W)
-    if Store.theme().style ~= "gothic" then return dh >= (others()[Store.theme().style].short and 1200 or 1345) and dh <= 1755 end
-    return dh >= MIN_H and dh <= MAX_H
+    if Store.theme().style ~= "gothic" then return dh >= (others()[Store.theme().style].short and 1200 or 1345) and dh <= Scene.TALLEST end
+    return dh >= MIN_H and dh <= Scene.TALLEST
 end
 function Scene.on(app)
     return app.tab == "home" and Scene.has(Store.theme()) and Scene.wanted() and not Scene.broken
@@ -54,7 +55,11 @@ local function shown()
     for _, l in ipairs(Store.layout("home")) do
         if l.on then on[l.id] = true; if not Scene.TELLS[l.id] then extra = true end end
     end
-    return on, extra
+    -- the quote and the next read share a spot; a small button there turns from one to the other
+    local quote, flip = on.quotes, on.quotes and on.next_read
+    if flip and Store.get("home_spot", "quote") ~= "quote" then quote = nil end
+    if quote then on.next_read = nil end
+    return on, extra, quote, flip
 end
 function Scene.hasMore() return select(2, shown()) end
 
@@ -145,7 +150,7 @@ end
 -- One layer at the page's size. Blitting it needs premultiplied alpha, which is what mupdf gives.
 local function layer(name, k, map, style)
     local RenderImage = require("ui/renderimage")
-    local img = RenderImage:renderImageFile(Theme.dir .. "/scenes/" .. (style or "gothic") .. "/" .. name .. ".png", false)
+    local img = RenderImage:renderImageFile(Theme.root(style or "gothic") .. "/scenes/" .. (style or "gothic") .. "/" .. name .. ".png", false)
     if not img then error("missing picture " .. name) end
     if k ~= 1 then
         img = RenderImage:scaleBlitBuffer(img, math.max(1, math.floor(img:getWidth() * k + 0.5)), math.max(1, math.floor(img:getHeight() * k + 0.5)), true)
@@ -158,8 +163,8 @@ local CANDLES = { { 948, 962 }, { 1068, 990 }, { 1172, 948 } }
 -- What the picture has to show right now.
 local function state()
     local s, b = Data.summary, Data.current()
-    local on, extra = shown()
-    local st = { on = on, extra = extra, book = on.current and b or nil }
+    local on, extra, quote, flip = shown()
+    local st = { on = on, extra = extra, quote = quote, flip = flip, book = on.current and b or nil }
     if st.book then
         st.read = Data.progress(b)
         local left = 1 - st.read
@@ -397,7 +402,7 @@ function Scene.draw(app, c)
 
     -- under the sill
     local y, lines = 1432 + low, {}
-    local room = st.on.next_read and 690 or 1140
+    local room = (st.on.next_read or st.quote) and 690 or 1140
     if st.book then
         local b = st.book
         lines[1] = { glass(st.read, 1 - st.read), 48, true, ink }
@@ -426,7 +431,8 @@ function Scene.draw(app, c)
     end
     if g then zone(850, 540 + low, 414, 740, function() app:editDayGoal() end); zone(40, 1380 + low, room, 190, function() app:editDayGoal() end) end
 
-    if st.on.next_read then Scene.nextRead(app, c, p, low, soft, night, own) end
+    if st.on.next_read then Scene.nextRead(app, c, p, low, soft, night, own) elseif st.quote then Scene.quote(app, c, p, low, soft, night, own) end
+    if st.flip then Scene.flip(app, c, p, st, 1206, 1380 + low, t.accent3, night) end
     Scene.controls(app, c, p, st, night)
     Scene.tabs(app, c, p, low, night, own)
 end
@@ -436,6 +442,84 @@ function Scene.velvet(t, own, cloth)
     if t.card ~= own.card then return t.card end
     if t.accent == own.accent then return cloth end
     return Theme.mix(t.accent, Theme.lum(t.text) > 128 and "#000000" or "#FFFFFF", 0.6)
+end
+
+-- A line from a book, as large as its place allows. o: x, y (top), w, h, max and min size, color,
+-- quiet (the source), title/face/bold, align = "center" or "right", small (size of the source).
+function Scene.note(pen, app, o)
+    local Critter = require("ms_critter")
+    local style = { title = o.title, face = o.face, bold = o.bold }
+    local small = o.small or 29
+    local room = o.h - small * 1.35
+    local function wide(str, px) return pen:width(str, px, style) end
+    local function wrap(str, px)
+        local lines, cur = {}, ""
+        for word in str:gmatch("%S+") do
+            local try = cur == "" and word or cur .. " " .. word
+            if cur ~= "" and wide(try, px) > o.w then lines[#lines + 1] = cur; cur = word else cur = try end
+        end
+        lines[#lines + 1] = cur
+        for _, l in ipairs(lines) do if wide(l, px) > o.w then return end end
+        return lines
+    end
+    local lead = o.lead or 1.14
+    local q, lines, px, ahead
+    -- the first quote from here on that has room
+    for i = 0, 40 do
+        q, ahead = Critter.quote(i), i
+        px = o.max
+        repeat
+            local l = wrap("“" .. q[1] .. "”", px)
+            if l and #l * px * lead <= room then lines = l else px = px - 2 end
+        until lines or px < o.min
+        if lines then break end
+    end
+    if not lines then -- only long ones: as much as fits
+        q, ahead, px = Critter.quote(), 0, o.min
+        local all = wrap("“" .. q[1] .. "”", px) or { "“" .. q[1] }
+        lines = {}
+        for i = 1, math.max(1, math.floor(room / (px * lead))) do lines[i] = all[i] end
+        if all[#lines + 1] then lines[#lines] = lines[#lines]:gsub("[%p%s]*%S*$", "") .. "…”" end
+    end
+    local x = o.align == "center" and o.x + o.w / 2 or o.align == "right" and o.x + o.w or o.x
+    local tall = #lines * px * lead + small * 1.35
+    local y = o.y + (o.h - tall) / 2 + px * 0.86
+    for i, l in ipairs(lines) do pen:put(l, x, y + (i - 1) * px * lead, px, { title = o.title, face = o.face, bold = o.bold, color = o.color, align = o.align, w = o.w + 4 }) end
+    local from = q[2]
+    if pen:width(from, small, { face = o.from_face }) > o.w then from = from:gsub("^.-, ", "") end -- the book alone
+    pen:put(from, x, y + #lines * px * lead - px * 0.86 + small * 1.1, small, { face = o.from_face, color = o.quiet, align = o.align, w = o.w })
+    return function() Critter.nextQuote(app, ahead + 1) end
+end
+
+-- The round button between the quote and the next read. pen draws in page coordinates.
+function Scene.flip(app, c, pen, st, x, y, fill, ink)
+    local function at(px, py) return (pen.ox or 0) + px * pen.k, (pen.oy or 0) + py * pen.k end
+    local k = pen.k
+    local function dot(px, py, r, color) local dx, dy = at(px - r, py - r); c:rrect(dx, dy, 2 * r * k, 2 * r * k, r * k, color) end
+    local function line(pts, lw) local o = {}; for i, v in ipairs(pts) do o[i] = { at(x + v[1], y + v[2]) } end; c:stroke(o, false, math.max(2, lw * k), ink) end
+    dot(x, y, 33, ink); dot(x, y, 30, fill)
+    if st.quote then -- to the book
+        line({ { -16, -10 }, { 0, -5 }, { 16, -10 }, { 16, 9 }, { 0, 14 }, { -16, 9 }, { -16, -10 } }, 4); line({ { 0, -5 }, { 0, 14 } }, 4)
+    else -- to the quote
+        for _, dx in ipairs({ -9, 9 }) do dot(x + dx, y + 5, 6.5, ink); line({ { dx - 5, 4 }, { dx - 3, -7 }, { dx + 5, -13 } }, 4.5) end
+    end
+    local zx, zy = at(x - 46, y - 46)
+    c:zone(zx, zy, 92 * k, 92 * k, function() Store.set("home_spot", st.quote and "next" or "quote"); app:refresh() end)
+end
+
+-- Dark Romance: a line on a card like the invitation's.
+function Scene.quote(app, c, p, low, soft, night, own)
+    local t, k = c.theme, p.k
+    local x, y, w, h = 776, 1376 + low, 432, 168
+    local function px(v) return math.floor(v * k + 0.5) end
+    local r = px(math.min(24, t.radius))
+    if t.card_style ~= "clear" then
+        if t.card_style == "filled" then c:rrect(px(x), px(y), px(w), px(h), r, Scene.velvet(t, own, "#5E1428")) end
+        if t.frame ~= "none" then c:border(px(x + 8), px(y + 8), px(w - 16), px(h - 16), math.max(1, px(3)), math.max(0, r - px(8)), t.accent3) end
+    end
+    local tap = Scene.note({ width = function(_, str, size, o) return (c.pen:measure(str, p:size(size, o), o)) / k end, put = function(_, ...) return p:put(...) end }, app,
+        { x = x + 24, y = y + 14, w = w - 48, h = h - 26, max = 40, min = 28, small = 26, lead = 1.02, align = "center", bold = true, color = t.text, quiet = soft })
+    c:zone(x * k, y * k, w * k, h * k, tap)
 end
 
 -- An invitation to the next book, or up to three of them.
@@ -504,7 +588,7 @@ function Scene.controls(app, c, p, st, night)
     if not app.embedded then
         local arrow = Store.get("menu_arrow", true)
         if arrow then round(58, 58, 38, { { { -16, -6 }, { 0, 7 }, { 16, -6 } } }, function() app:showMenu() end) end
-        round(1206, 58, 38, { { { -11, -11 }, { 11, 11 } }, { { 11, -11 }, { -11, 11 } } }, function() app:onAskClose() end)
+        if not app.home then round(1206, 58, 38, { { { -11, -11 }, { 11, 11 } }, { { 11, -11 }, { -11, 11 } } }, function() app:onAskClose() end) end
         local ok, battery = pcall(function() return require("device"):getPowerDevice():getCapacity() end)
         if ok and tonumber(battery) then
             p:put(battery .. "%", arrow and 112 or 40, 70, 34, { bold = true, color = t.text, edge = night, reach = 3, w = 110 })

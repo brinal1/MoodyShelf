@@ -11,7 +11,7 @@ local UIManager = require("ui/uimanager")
 local W = require("ms_widgets")
 
 local Bridge = {}
-local OFFERED = { "week_rewards", "rewards", "badges", "month_stats", "calendar", "day_goal", "today_time", "today_pages", "profile", "month_goals", "year_goal", "genres", "authors", "moods", "next_read", "tbr", "favorites", "shelf" }
+local OFFERED = { "week_rewards", "rewards", "badges", "month_stats", "calendar", "day_goal", "today_time", "today_pages", "profile", "month_goals", "year_goal", "genres", "authors", "moods", "next_read", "tbr", "favorites", "shelf", "quotes", "critter" }
 
 local Card = InputContainer:extend{ id = nil, width = nil, show = nil }
 function Card:init()
@@ -24,10 +24,21 @@ function Card:getSize() return self.dimen end
 function Card:paintTo(bb, x, y)
     self.dimen.x, self.dimen.y = x, y
     local c = Canvas.new(bb, Store.theme())
+    self.canvas = c
     c.app = {}
+    if self.id == "quotes" or self.id == "critter" then -- these answer by themselves
+        local UI = require("ms_ui")
+        local FM = package.loaded["apps/filemanager/filemanager"]
+        c.app = UI.standin(type(FM) == "table" and FM.instance or nil)
+        c.app.refresh = function() UIManager:setDirty("all", "ui") end
+    end
     W[self.id].draw(c, x, y, self.dimen.w, self.dimen.h)
 end
-function Card:onTapCard() self.show(); return true end
+function Card:onTapCard(_, ges)
+    local f = (self.id == "quotes" or self.id == "critter") and self.canvas and ges and ges.pos and self.canvas:hit(ges.pos.x, ges.pos.y, "tap")
+    if f then f() else self.show() end
+    return true
+end
 
 -- ---------------------------------------------------------------- Simple UI wears the style
 -- Uses only settings Simple UI offers itself. Its own values are kept the first
@@ -79,6 +90,13 @@ local function family(path)
         if cre.getFontFaceFilenameAndFaceIndex(name) == path then return name end
     end
 end
+-- Simple UI asks for a family's upright letters; a family that only has slanted ones gives way to another.
+local UPRIGHT = { ["CormorantGaramond-SemiBoldItalic.ttf"] = "Elsie-Regular.ttf" }
+function Bridge.fontPath(t)
+    local path = Theme.fontFor(t, false)
+    local other = path and UPRIGHT[path:match("[^/]*$")]
+    return other and Theme.dir .. "/fonts/" .. other or path
+end
 -- Before Simple UI starts, so that it finds the font it was given.
 function Bridge.prepareFont()
     if not Store.get("sui_match", true) or not suiStore() then return end
@@ -103,7 +121,7 @@ local function repaint()
 end
 
 local function signature(t)
-    local font = Theme.fontFor(t, false)
+    local font = Bridge.fontPath(t)
     return table.concat({ t.accent, t.card, t.bg, Theme.wallpaperPath(t) or "none", t.wallpaper_fade, font or "ui", "1" }, "|")
 end
 
@@ -141,7 +159,7 @@ function Bridge.sync()
     else
         s:set("simpleui_style_wallpaper_enabled", false)
     end
-    local path = Theme.fontFor(t, false)
+    local path = Bridge.fontPath(t)
     local name
     if path then
         local ok, res = pcall(family, path)

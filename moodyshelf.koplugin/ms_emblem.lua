@@ -9,6 +9,8 @@ E.LIST = {
     { "leaf", "Leaf", "leaf", "leaves" }, { "flower", "Flower", "flower", "flowers" }, { "gem", "Gem", "gem", "gems" },
     { "mug", "Mug", "mug", "mugs" }, { "flame", "Flame", "flame", "flames" }, { "dragon", "Dragon", "dragon", "dragons" },
     { "owl", "Owl", "owl", "owls" }, { "mushroom", "Mushroom", "mushroom", "mushrooms" },
+    { "yarn", "Ball of yarn", "ball of yarn", "balls of yarn" },
+    { "kiss", "Kiss", "kiss", "kisses" }, { "zigzag", "Zigzag", "zigzag", "zigzags" },
 }
 function E.valid(id) for _, e in ipairs(E.LIST) do if e[1] == id then return true end end return false end
 function E.noun(id, n) for _, e in ipairs(E.LIST) do if e[1] == id then return n == 1 and e[3] or e[4] end end return "stars" end
@@ -116,6 +118,42 @@ function make.mug()
     bez(s1, { -0.4, -0.45 }, { -0.62, -0.65 }, { -0.2, -0.75 }, { -0.4, -1 })
     bez(s2, { 0.08, -0.45 }, { -0.14, -0.65 }, { 0.28, -0.75 }, { 0.08, -1 })
     return { fill = { h1, body }, detail = {}, always = { s1, s2 } }
+end
+
+function make.zigzag() -- the lines on every 90s bag
+    local top, low = {}, {}
+    for i = 0, 4 do
+        local x, y = -0.8 + i * 0.4, i % 2 == 0 and 0.3 or -0.3
+        top[#top + 1] = { x, y - 0.26 }; table.insert(low, 1, { x, y + 0.26 })
+    end
+    for _, q in ipairs(low) do top[#top + 1] = q end
+    return { fill = { top }, detail = {} }
+end
+function make.kiss()
+    local up, low = {}, {}
+    bez(up, { -1, -0.06 }, { -0.7, -0.4 }, { -0.4, -0.6 }, { -0.18, -0.57 }); bez(up, { -0.18, -0.57 }, { -0.05, -0.55 }, { 0, -0.5 }, { 0, -0.43 })
+    bez(up, { 0, -0.43 }, { 0, -0.5 }, { 0.05, -0.55 }, { 0.18, -0.57 }); bez(up, { 0.18, -0.57 }, { 0.4, -0.6 }, { 0.7, -0.4 }, { 1, -0.06 })
+    bez(up, { 1, -0.06 }, { 0.62, -0.16 }, { 0.3, -0.14 }, { 0, -0.09 }); bez(up, { 0, -0.09 }, { -0.3, -0.14 }, { -0.62, -0.16 }, { -1, -0.06 })
+    bez(low, { -0.92, 0.06 }, { -0.6, 0.03 }, { -0.3, 0.09 }, { 0, 0.09 }); bez(low, { 0, 0.09 }, { 0.3, 0.09 }, { 0.6, 0.03 }, { 0.92, 0.06 })
+    bez(low, { 0.92, 0.06 }, { 0.68, 0.42 }, { 0.38, 0.62 }, { 0, 0.62 }); bez(low, { 0, 0.62 }, { -0.38, 0.62 }, { -0.68, 0.42 }, { -0.92, 0.06 })
+    local d = {}
+    for _, q in ipairs({ { -0.36, -0.42, -0.2 }, { 0.36, -0.42, -0.2 }, { -0.4, 0.18, 0.42 }, { 0, 0.2, 0.48 }, { 0.4, 0.18, 0.42 } }) do d[#d + 1] = { { q[1], q[2] }, { q[1] * 1.1, q[3] } } end
+    return { fill = { up, low }, detail = d }
+end
+function make.yarn()
+    local d = {}
+    for _, q in ipairs({ { -0.6, -0.5 }, { -0.6, -0.15 }, { -0.6, 0.2 }, { 0.9, 0.15 }, { 0.9, 0.5 } }) do
+        local a, y = q[1], q[2]
+        local x = math.sqrt(math.max(0, 0.86 - y * y))
+        local l, ca, sa = {}, math.cos(a), math.sin(a)
+        for i = 0, 8 do
+            local u = i / 8 * 2 - 1
+            local px, py = u * x * 0.92, y - (1 - u * u) * 0.22
+            l[#l + 1] = { px * ca - py * sa, px * sa + py * ca }
+        end
+        d[#d + 1] = l
+    end
+    return { fill = { circle(0, 0, 0.94, 36) }, detail = d }
 end
 
 local cache = {}

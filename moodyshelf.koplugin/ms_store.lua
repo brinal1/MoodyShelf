@@ -36,9 +36,14 @@ Store.WIDGETS = {
     { id = "dnf", name = "Did not finish" },
     { id = "shelf", name = "Mini bookshelf" },
     { id = "week", name = "Minutes this week" },
+    { id = "quotes", name = "Quotes" },
+    { id = "critter", name = "Moody Friends" },
+    { id = "plant", name = "Plant" },
 }
 Store.TABS = { { "home", "Home" }, { "today", "Today" }, { "month", "Month" }, { "about", "About you" }, { "shelf", "Bookshelf" } }
 local HALF = { today_time = true, today_pages = true, month_goals = true, year_goal = true, streak = true, totals = true, authors = true, moods = true, week = true }
+-- The next read is small everywhere but on Home, where it has a place of its own.
+local function usualSize(tab, id) return (HALF[id] or id == "next_read" and tab ~= "home") and "half" or "full" end
 -- Any card can go on any of these tabs; these are the starting points.
 local DEFAULT_LAYOUT = {
     home = { "clock", "current", "today_time", "today_pages", "day_goal", "next_read" },
@@ -52,6 +57,7 @@ function Store.init()
     local dir = DataStorage:getFullDataDir() .. "/moodyshelf"
     if lfs.attributes(dir, "mode") ~= "directory" then lfs.mkdir(dir) end
     if lfs.attributes(dir .. "/themes", "mode") ~= "directory" then lfs.mkdir(dir .. "/themes") end
+    if lfs.attributes(dir .. "/decorations", "mode") ~= "directory" then lfs.mkdir(dir .. "/decorations") end
     Store.dir = dir
     Store.s = LuaSettings:open(dir .. "/settings.lua")
     Store.books = LuaSettings:open(dir .. "/books.lua")   -- what the reader set by hand
@@ -96,7 +102,7 @@ function Store.layout(tab)
     local l = Store.s:readSetting("layout_" .. tab)
     if not l then
         l = {}
-        for _, id in ipairs(DEFAULT_LAYOUT[tab]) do l[#l + 1] = { id = id, on = true, size = HALF[id] and "half" or "full" } end
+        for _, id in ipairs(DEFAULT_LAYOUT[tab]) do l[#l + 1] = { id = id, on = true, size = usualSize(tab, id) } end
     end
     -- pick up cards added by a newer version, drop unknown ones
     local known, seen, out = {}, {}, {}
@@ -104,8 +110,9 @@ function Store.layout(tab)
     for _, w in ipairs(l) do if known[w.id] and not seen[w.id] then seen[w.id] = true; out[#out + 1] = w end end
     for _, w in ipairs(Store.WIDGETS) do
         if not seen[w.id] then out[#out + 1] = { id = w.id, on = w.id == "year_link" and tab == "month", -- new in 0.9.4
-            size = HALF[w.id] and "half" or "full" } end
+            size = usualSize(tab, w.id) } end
     end
+    for _, w in ipairs(out) do if w.id == "next_read" and not w.on then w.size = usualSize(tab, w.id) end end
     return out
 end
 -- True while a tab still has its usual widgets in their usual order and size, even if some are off.
@@ -116,7 +123,7 @@ function Store.usual(tab)
     for n, id in ipairs(DEFAULT_LAYOUT[tab]) do at[id] = n end
     for _, w in ipairs(l) do
         if w.on then
-            if not at[w.id] or at[w.id] < i or w.size ~= (HALF[w.id] and "half" or "full") then return false end
+            if not at[w.id] or at[w.id] < i or w.size ~= (usualSize(tab, w.id)) then return false end
             i = at[w.id]
         end
     end
@@ -128,7 +135,20 @@ function Store.widgetName(id) for _, w in ipairs(Store.WIDGETS) do if w.id == id
 -- ---- themes
 function Store.theme()
     local t = Store.s:readSetting("theme")
+    local Packs = require("ms_packs")
+    local away = t and Packs.LIST[t.style]
+    if away and not Packs.has(t.style) then -- a download that isn't here: one like it, until it is
+        local o = Theme.copy(Theme.byStyle(away.like))
+        o.font_scale = t.font_scale
+        return Theme.sanitize(o)
+    end
     return Theme.sanitize(t or Theme.byStyle("rose"))
+end
+-- The style that was chosen but isn't on this device.
+function Store.awayStyle()
+    local t = Store.s:readSetting("theme")
+    local Packs = require("ms_packs")
+    return t and Packs.LIST[t.style] and not Packs.has(t.style) and t.style or nil
 end
 function Store.setTheme(t)
     Store.set("theme", Theme.sanitize(t))
@@ -200,5 +220,29 @@ function Store.exportTheme(name)
     if not ok then return nil, "Could not write the theme." end
     return folder
 end
+
+--[[ How the screen is cleaned when one picture takes another's place. KOReader's usual refresh for
+menus leaves the old picture shining through, most of all under color: only "full" and "partial"
+use a color screen's own way of drawing. "full" flashes and leaves nothing behind. ]]
+local Screen = require("device").screen
+local R = { count = 0 }
+-- Black on white hardly ghosts: a flash now and then does there, and saves battery.
+local INK = { plain = true, receipt = true, casefile = true, brigand = true, wizard_bw = true }
+local function ink() return INK[Store.theme().style or "plain"] or false end
+function R.setting() return Store.get("ghosting", nil) or Screen:isColorEnabled() and not ink() and "always" or "some" end
+-- something else fills the screen or a good part of it
+function R.change()
+    local how = R.setting()
+    if how == "off" then return "ui" end
+    R.count = R.count + 1
+    local was, now = R.ink, ink()
+    R.ink = now
+    -- also the first time after a colorful theme (or a book: nothing is known then)
+    if how == "always" or was ~= now or R.count % 4 == 0 then return "full" end
+    return "partial"
+end
+-- the same picture with something different on it
+function R.touch() return R.setting() == "off" and "ui" or "partial" end
+Store.Refresh = R
 
 return Store

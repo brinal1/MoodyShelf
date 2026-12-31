@@ -28,16 +28,24 @@ local function bookInfoManager()
     if ok and type(m) == "table" and m.getBookInfo then return m end
 end
 Data.bookInfoManager = bookInfoManager
+Data.withDB = withDB
 
 -- ---- library folder
 function Data.libraryDir()
     return Store.get("library_dir") or G_reader_settings:readSetting("home_dir") or require("apps/filemanager/filemanagerutil").getDefaultDir()
 end
 
+-- KOReader's own folders. Books may be next to them: on phones the library is often in koreader/.
+local ITS_OWN = {}
+for n in ("android assets cache clipboard common data defaults docsettings ev_replay ffi fonts frontend hashdocsettings help history hyphdict i18n icons jit l10n libs moodyshelf ota patches plugins resources rocks screenshots screensaver scripts settings spec styles tessdata tools"):gmatch("%S+") do ITS_OWN[n] = true end
+-- Pictures, text notes and web pages open in KOReader but aren't books.
+local NOT_BOOKS = { png=1, jpg=1, jpeg=1, gif=1, svg=1, webp=1, bmp=1, tif=1, tiff=1, txt=1, html=1, htm=1, css=1, log=1, md=1, json=1, lua=1, xml=1 }
+function Data.isBook(path) return not NOT_BOOKS[(path:match("%.(%w+)$") or ""):lower()] and DocumentRegistry:hasProvider(path) end
 function Data.listFiles()
     local files, skip = {}, {}
     for _, f in ipairs(Store.get("skip_dirs", {})) do skip[f] = true end
     local function walk(dir, depth)
+        local inside = dir:match("[^/]*$") == "koreader"
         local ok, iter, obj = pcall(lfs.dir, dir)
         if not ok or depth > 8 then return end
         for name in iter, obj do
@@ -45,14 +53,8 @@ function Data.listFiles()
                 local path = dir .. "/" .. name
                 local mode = lfs.attributes(path, "mode")
                 if mode == "directory" then
-                    if not skip[path] and name ~= "koreader" then walk(path, depth + 1) end
-                elseif mode == "file" and DocumentRegistry:hasProvider(path) then
-                    local ext = (name:match("%.(%w+)$") or ""):lower()
-                    -- pictures, text notes and web pages open in KOReader but aren't books
-                    if not ({ png=1, jpg=1, jpeg=1, gif=1, svg=1, webp=1, bmp=1, tif=1, tiff=1, txt=1, html=1, htm=1, css=1, log=1, md=1, json=1, lua=1, xml=1 })[ext] then
-                        files[#files + 1] = path
-                    end
-                end
+                    if not skip[path] and not (inside and ITS_OWN[name]) then walk(path, depth + 1) end
+                elseif mode == "file" and Data.isBook(path) then files[#files + 1] = path end
             end
         end
     end
@@ -64,11 +66,11 @@ end
 local function readStats()
     local st = { by_md5 = {}, list = {}, days = {}, pages = {}, hours = {}, by_day = {} }
     withDB(function(conn)
-        local r = conn:exec("SELECT id, title, authors, pages, md5, last_open, total_read_time, total_read_pages FROM book;")
+        local r = conn:exec("SELECT id, title, authors, pages, md5, last_open, total_read_time, total_read_pages, series FROM book;")
         if r then
             for i = 1, #r[1] do
                 local b = { id = tonumber(r[1][i]), title = r[2][i], authors = r[3][i], pages = tonumber(r[4][i] or 0) or 0,
-                    md5 = r[5][i], last = tonumber(r[6][i] or 0) or 0, time = tonumber(r[7][i] or 0) or 0, read = tonumber(r[8][i] or 0) or 0 }
+                    md5 = r[5][i], last = tonumber(r[6][i] or 0) or 0, time = tonumber(r[7][i] or 0) or 0, read = tonumber(r[8][i] or 0) or 0, series = r[9][i] }
                 st.list[#st.list + 1] = b
                 if b.md5 then st.by_md5[b.md5] = b end
             end
@@ -99,6 +101,19 @@ local function stamp(path)
 end
 function Data.forget(file) seen[file] = nil end
 
+-- Highlights of a good length for the quotes widget, the latest ones first.
+local function quotesIn(list)
+    if type(list) ~= "table" then return end
+    local out = {}
+    for i = #list, 1, -1 do
+        local a = list[i]
+        local text = type(a) == "table" and a.drawer and type(a.text) == "string" and a.text:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
+        text = text and text:gsub("^[\"“‘']+", ""):gsub("[\"”]+$", "")
+        if text and #text >= 24 and #text <= 260 and text:find(" ") then out[#out + 1] = text end
+        if #out == 40 then break end
+    end
+    return #out > 0 and out or nil
+end
 local function readProps(file)
     local sidecar_file = DocSettings:findSidecarFile(file)
     local custom = DocSettings:findCustomMetadataFile(file)
@@ -109,7 +124,7 @@ local function readProps(file)
         local ds = DocSettings:open(file)
         for k, v in pairs(ds:readSetting("doc_props") or {}) do props[k] = v end
         sidecar = { md5 = ds:readSetting("partial_md5_checksum"), summary = ds:readSetting("summary") or {},
-            percent = ds:readSetting("percent_finished"), pages = tonumber(ds:readSetting("doc_pages")) }
+            percent = ds:readSetting("percent_finished"), pages = tonumber(ds:readSetting("doc_pages")), quotes = quotesIn(ds:readSetting("annotations")) }
     end
     local bim = bookInfoManager()
     if bim then
@@ -118,12 +133,15 @@ local function readProps(file)
             for _, k in ipairs({ "title", "authors", "keywords", "description" }) do
                 if not props[k] or props[k] == "" then props[k] = info[k] end
             end
+            if not props.series or props.series == "" then props.series, props.series_index = info.series, info.series_index end
             props.pages = info.pages
             props.cached = true
         end
     end
     if custom then
-        for k, v in pairs(DocSettings.openSettingsFile(custom):readSetting("custom_props") or {}) do props[k] = v end
+        local own = DocSettings.openSettingsFile(custom)
+        for k, v in pairs(own:readSetting("doc_props") or {}) do if props[k] == nil or props[k] == "" then props[k] = v end end
+        for k, v in pairs(own:readSetting("custom_props") or {}) do props[k] = v end
     end
     if props.cached then seen[file] = { id = id, props = props, sidecar = sidecar } end
     return props, sidecar
@@ -135,12 +153,37 @@ local function titleFromFile(file)
     return t or name, a
 end
 
+-- Title and author of any file, as far as they are known without opening it.
+function Data.quickLook(file)
+    local props = readProps(file)
+    if props.title and props.title ~= "" then return props.title, props.authors end
+    local t, a = titleFromFile(file)
+    return t, props.authors or a
+end
+
+-- From the book's own details, KOReader's statistics or the title, unless the reader said otherwise.
+local function setSeries(b, name, n)
+    if b.series or type(name) ~= "string" or name == "" then return end
+    local s, m = Core.splitSeries(name)
+    b.series, b.series_n = s or Core.trim(name), tonumber(n) or m
+end
 local function applyChoices(b)
     local c = Store.book(b.key)
+    if c.edit and not b.file then -- details of a book that isn't on this device
+        b.title = c.edit.title or b.title
+        if c.edit.authors then b.author = c.edit.authors; b.authors = Core.splitAuthors(b.author) end
+        b.description = c.edit.description or b.description
+    end
+    local t, s, n = Core.titleSeries(b.title)
+    if s then b.title = t; setSeries(b, s, n) end
+    if c.series == "" then b.series, b.series_n = nil, nil
+    elseif c.series then b.series, b.series_n = c.series, c.series_n end
     b.genres = c.genres or Core.genresFromTags(b.tags)
     b.moods = c.moods or Core.moodsFor(b)
     if c.rating then b.rating = c.rating end
-    if c.status then b.status = c.status end
+    if c.note then b.review = c.note ~= "" and c.note or nil end
+    -- "not read yet" holds until the book is opened again
+    if c.status and not (c.status == "unread" and c.unread_at and (b.last or 0) > c.unread_at) then b.status = c.status end
     if c.finished_on and b.status == "finished" then b.finished_on = c.finished_on end
     if c.tbr then b.tbr = true end
     local min = Store.get("favorite_stars", 5)
@@ -173,8 +216,10 @@ function Data.load()
             pages = tonumber(props.pages), source = "device", status = "unread", time = 0, pages_read = 0 }
         b.key = Core.makeKey(b.title, b.author)
         b.authors = Core.splitAuthors(b.author)
+        setSeries(b, props.series, props.series_index)
         local st
         if sidecar then
+            b.quotes = sidecar.quotes
             st = sidecar.md5 and stats.by_md5[sidecar.md5]
             b.last = st and st.last or hist[file] or 0
             local gone = removed[b.key]
@@ -187,6 +232,7 @@ function Data.load()
                 b.status = sum.status == "complete" and "finished" or "reading"
                 if sum.status == "abandoned" and Store.get("hold_is_dnf", true) then b.status = "dnf" end
                 b.rating = tonumber(sum.rating)
+                b.review = sum.note
                 if b.rating == 0 then b.rating = nil end
                 b.pages = sidecar.pages or b.pages
                 if b.status == "finished" then
@@ -204,7 +250,7 @@ function Data.load()
                 end
             end
         end
-        if st then b.time, b.pages_read, b.stat_ids = st.time, st.read, { st.id } end
+        if st then b.time, b.pages_read, b.stat_ids = st.time, st.read, { st.id }; setSeries(b, st.series) end
         if tbr_coll[file] then b.tbr = true end
         local old = by_key[b.key]
         if not old then
@@ -235,6 +281,7 @@ function Data.load()
                     b = { key = key, title = st.title or "?", author = st.authors or "", authors = Core.splitAuthors(st.authors), source = "stats",
                         status = done and "finished" or "reading", finished_on = done and os.date("%Y-%m-%d", st.last) or nil,
                         time = st.time, pages_read = st.read, pages = st.pages, last = st.last, stat_ids = { st.id }, gone_file = true }
+                    setSeries(b, st.series)
                     by_key[key] = b; books[#books + 1] = b
                 end
             end
@@ -248,10 +295,13 @@ function Data.load()
                 if b.status ~= "finished" and i.status == "finished" then b.status = "finished"; b.finished_on = i.finished_on end
                 if b.status == "unread" and i.status == "dnf" then b.status = "dnf" end
                 b.rating = b.rating or i.rating
+                b.review = b.review or i.review
                 b.pages = b.pages or i.pages
                 b.tags = (b.tags or "") .. "\n" .. (i.tags or "")
                 b.tbr = b.tbr or (i.tbr and b.status == "unread") or nil
                 b.imported = true
+                local _, s, n = Core.titleSeries(i.title)
+                setSeries(b, s, n)
             else
                 b = { key = key, imported = true, time = 0, pages_read = 0, authors = Core.splitAuthors(i.author) }
                 for k, v in pairs(i) do b[k] = v end
@@ -304,6 +354,7 @@ function Data.load()
     end
     Data.day_books = day_books
     Data.dirty = false
+    if Data.fingerprintNow then Data.fingerprint = Data.fingerprintNow() end
     Data.loads = (Data.loads or 0) + 1
     Data.resummarize()
     return Data
@@ -337,6 +388,14 @@ function Data.month(offset)
         Data.months[key] = Core.month(offset or 0, Data.day_books, Data.stats.days, Data.stats.pages, Store.get("week_start", 2), os.time())
     end
     return Data.months[key]
+end
+
+function Data.series()
+    if not Data.series_list or Data.series_list.of ~= Data.day_books then
+        Data.series_list = Core.allSeries(Data.books)
+        Data.series_list.of = Data.day_books
+    end
+    return Data.series_list
 end
 
 function Data.year(y)
@@ -389,17 +448,20 @@ local function ownSettings(file, ui)
 end
 
 -- Keep KOReader's own status and stars in step, so other plugins agree.
-local function writeSummary(b, ui, status, rating)
+local function writeSummary(b, ui, status, rating, note)
     if not b.file then return end
     local ds = ownSettings(b.file, ui)
     local sum = ds:readSetting("summary") or {}
     if status then sum.status = status end
     if rating then sum.rating = rating > 0 and rating or nil end
+    if note ~= nil then sum.note = note or nil end
     require("apps/filemanager/filemanagerutil").saveSummary(ds, sum)
     Data.forget(b.file)
     local ok, BookList = pcall(require, "ui/widget/booklist")
     if ok and BookList.resetBookInfoCache then BookList.resetBookInfoCache(b.file) end
 end
+
+Data.writeSummary = writeSummary
 
 function Data.setTBR(b, on)
     if b.file then
@@ -430,6 +492,7 @@ function Data.setStatus(b, status, ui)
     else
         Store.setBook(b.key, "status", status)
     end
+    Store.setBook(b.key, "unread_at", status == "unread" and os.time() or nil)
     Store.setBook(b.key, "finished_on", status == "finished" and os.date("%Y-%m-%d") or nil)
     -- Reading, finishing or giving up on a removed book brings it back.
     if status ~= "unread" then
@@ -607,6 +670,29 @@ function Data.addManual(title, author)
     Store.imports:saveSetting("books", im)
     Store.imports:flush()
     return b.key
+end
+
+-- The book a file belongs to, also when it is outside the library folder.
+function Data.byFile(file)
+    Data.ensure()
+    for _, b in ipairs(Data.books) do if b.file == file then return b end end
+    local props, sidecar = readProps(file)
+    local title, author = props.title, props.authors
+    if not title or title == "" then title = titleFromFile(file) end
+    local b = { file = file, title = title, author = author or "", tags = props.keywords, description = props.description, pages = tonumber(props.pages),
+        source = "device", status = "reading", time = 0, pages_read = 0 }
+    b.key = Core.makeKey(b.title, b.author)
+    for _, x in ipairs(Data.books) do if x.key == b.key then b.time, b.pages_read, b.stat_ids, b.finished_on = x.time, x.pages_read, x.stat_ids, x.finished_on end end
+    b.authors = Core.splitAuthors(b.author)
+    setSeries(b, props.series, props.series_index)
+    local sum = sidecar and sidecar.summary
+    if sum then
+        b.status = sum.status == "complete" and "finished" or sum.status == "abandoned" and "dnf" or "reading"
+        b.rating, b.review, b.percent = tonumber(sum.rating), sum.note, sidecar.percent
+        if b.rating == 0 then b.rating = nil end
+    end
+    applyChoices(b)
+    return b
 end
 
 -- ---- covers

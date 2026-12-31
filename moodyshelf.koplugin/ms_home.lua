@@ -13,6 +13,7 @@ local Data = require("ms_data")
 local Dash = require("ms_screen")
 local Shelf = require("ms_shelf")
 local Store = require("ms_store")
+local Refresh = require("ms_store").Refresh
 local W = require("ms_widgets")
 local S = Canvas.S
 
@@ -52,7 +53,7 @@ local function screens()
 end
 function View:refresh(flash)
     self.body:drop()
-    for _, w in ipairs(screens()) do UIManager:setDirty(w, flash and "flashui" or "ui", nil, true) end
+    for _, w in ipairs(screens()) do UIManager:setDirty(w, Refresh.change(), nil, true) end
 end
 function View:reload()
     Data.load()
@@ -82,7 +83,7 @@ end
 
 -- What the drawn page depends on, apart from its size.
 local function state(v)
-    return table.concat({ Store.changes or 0, Data.loads or 0, os.date("%Y-%m-%d"), v.tab, v.page, v.month, v.year or 0, v.filter, tostring(Store.theme().wallpaper), tostring(_G.G_reader_settings and G_reader_settings:isTrue("night_mode")) }, "|")
+    return table.concat({ Store.changes or 0, Data.loads or 0, os.date("%Y-%m-%d"), v.tab, v.page, v.month, v.year or 0, v.filter, v.query or "", v.picked and v.picked.v or "-", tostring(Store.theme().wallpaper), tostring(_G.G_reader_settings and G_reader_settings:isTrue("night_mode")) }, "|")
 end
 function View:render(bbtype)
     Dash.render(self, bbtype)
@@ -243,11 +244,104 @@ function Home.isPlaced()
     return false
 end
 
+-- On a page people see, and switched on.
+function Home.isHome()
+    local store = sui("infra/sui_store")
+    return Home.isPlaced() and store:get(PFX .. Home.ID .. "_enabled") == true
+end
+
+-- The page made for Simple UI's critter and quotes, see further down.
+local function dropExtras(layout)
+    for i = #layout.pages, 1, -1 do if layout.pages[i].moodyshelf_extra then table.remove(layout.pages, i) end end
+end
+-- MoodyShelf hides the pages that were there before it. When it is no longer there, none may
+-- be left to see and the home screen would be blank: show them again, or set up a plain one.
+function Home.repair()
+    local L, R = sui("infra/sui_layout"), sui("modules/moduleregistry")
+    if not L or not R then return false end
+    local layout = L.load(PFX, LAYOUT)
+    dropExtras(layout)
+    local function known(p)
+        for _, e in ipairs(p.modules or {}) do if R.get(L.entryId(e)) then return true end end
+        return false
+    end
+    for _, p in ipairs(layout.pages) do if not p.hidden and known(p) then return false end end
+    local any = false
+    for _, p in ipairs(layout.pages) do if known(p) then p.hidden, p.moodyshelf_hid, any = nil, nil, true end end
+    if any then
+        for i = #layout.pages, 1, -1 do if not known(layout.pages[i]) then table.remove(layout.pages, i) end end
+    else
+        layout.pages = { { id = 1, modules = {} } }
+        L.load(PFX, LAYOUT)
+        for _, id in ipairs({ "clock", "currently", "recent" }) do if R.get(id) then table.insert(layout.pages[1].modules, id) end end
+        for _, id in ipairs(layout.pages[1].modules) do sui("infra/sui_store"):set(PFX .. id .. "_enabled", true) end
+    end
+    for i, p in ipairs(layout.pages) do p.id = i end
+    L.save(layout, PFX, LAYOUT, "hs", { silent = true })
+    Home.rebuild()
+    return true
+end
+-- Taken off the page in Simple UI's own settings: gone until the next start, never a blank page.
+-- Only the setting itself decides for good.
+local placed, busy, watched
+function Home.watch()
+    local L = sui("infra/sui_layout")
+    placed = Home.isPlaced()
+    if watched or not L or not L.save then return end
+    watched = true
+    local save = L.save
+    function L.save(...)
+        local r = save(...)
+        local now = Home.isPlaced()
+        if placed and not now and not busy then
+            busy = true
+            local ok, err = pcall(Home.repair)
+            if not ok then logger.warn("MoodyShelf: home screen:", err) end
+            busy = false
+        end
+        placed = now
+        return r
+    end
+end
+
+-- ---- Simple UI's own critter and quotes, on a page of their own behind MoodyShelf's
+Home.EXTRAS = { critter = "Tiny Critter", quote = "Quote of the Day" }
+-- What the reader asked for: "none", "critter", "quote" or "both".
+function Home.extras() return Store.get("sui_extras", "none") end
+local function addExtras(layout, L, R)
+    dropExtras(layout)
+    local want, store = Home.extras(), sui("infra/sui_store")
+    if want == "none" or not Home.wantsExtras(layout) then return end
+    local modules = {}
+    for _, id in ipairs({ "critter", "quote" }) do
+        if (want == id or want == "both") and R.get(id) then
+            modules[#modules + 1] = id
+            store:set(PFX .. id .. "_enabled", true)
+        end
+    end
+    if #modules > 0 then table.insert(layout.pages, 2, { id = 2, modules = modules, moodyshelf_extra = true }) end
+end
+function Home.wantsExtras(layout) local p = layout.pages[1] return p ~= nil and not p.hidden and pageIds(p)[Home.ID] == true end
+function Home.setExtras(v)
+    Store.set("sui_extras", v)
+    local L, R = sui("infra/sui_layout"), sui("modules/moduleregistry")
+    if not L or not R or not Home.isPlaced() then return false end
+    local layout = L.load(PFX, LAYOUT)
+    addExtras(layout, L, R)
+    for i, p in ipairs(layout.pages) do p.id = i end
+    L.save(layout, PFX, LAYOUT, "hs", { silent = true })
+    Home.rebuild()
+    return true
+end
+
 -- Puts MoodyShelf first and hides (never deletes) the pages that were there.
 function Home.place()
     local L, R = sui("infra/sui_layout"), sui("modules/moduleregistry")
     if not L or not R or not R.get(Home.ID) then return false end
-    if Home.isPlaced() then return true end
+    if Home.isPlaced() then
+        if not Home.isHome() then sui("infra/sui_store"):set(PFX .. Home.ID .. "_enabled", true); Home.rebuild() end
+        return true
+    end
     local layout = L.load(PFX, LAYOUT)
     for i = #layout.pages, 1, -1 do -- one of ours left over, hidden by hand
         if pageIds(layout.pages[i])[Home.ID] then table.remove(layout.pages, i) end
@@ -259,6 +353,8 @@ function Home.place()
     for i, p in ipairs(layout.pages) do p.id = i end
     L.load(PFX, LAYOUT)
     layout.pages[1].modules[1] = Home.ID
+    addExtras(layout, L, R)
+    for i, p in ipairs(layout.pages) do p.id = i end
     L.save(layout, PFX, LAYOUT, "hs", { silent = true })
     local store = sui("infra/sui_store")
     store:set(PFX .. Home.ID .. "_enabled", true)
@@ -268,7 +364,9 @@ end
 function Home.remove()
     local L = sui("infra/sui_layout")
     if not L then return end
+    busy = true
     local layout = L.load(PFX, LAYOUT)
+    dropExtras(layout)
     for i = #layout.pages, 1, -1 do
         local p = layout.pages[i]
         for k = #p.modules, 1, -1 do if L.entryId(p.modules[k]) == Home.ID then table.remove(p.modules, k); p.was_ours = true end end
@@ -280,7 +378,8 @@ function Home.remove()
     L.save(layout, PFX, LAYOUT, "hs", { silent = true })
     sui("infra/sui_store"):set(PFX .. Home.ID .. "_enabled", false)
     if view then view.on_screen = false; UIManager:unschedule(view.tick) end
-    Home.rebuild()
+    if not Home.repair() then Home.rebuild() end
+    busy = false
 end
 function Home.rebuild()
     local E = engine()

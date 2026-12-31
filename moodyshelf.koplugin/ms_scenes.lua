@@ -93,6 +93,8 @@ function S.dragon.draw(p, st)
             end
         end
     end
+    p:flip(1078, 960)
+    if st.quote then p:note{ head = "A wise word", hx = 704, hy = 980, hpx = 68, htitle = true, hcolor = BLUE, hw = 330, x = 704, y = 1000, w = 384, h = 210, max = 48, min = 32, face = "alt", color = INK, quiet = DIM } end
     if st.on.next_read then
         p:put("Read next", 704, 980, 68, { title = true, color = BLUE })
         local e = st.list[1]
@@ -137,7 +139,7 @@ S.coquette = { art = true, chrome = { 570, 0 }, menu_at = { 632, 76 }, close_at 
     fonts = { main = { "Parisienne-Regular.ttf", "Caveat-Medium.ttf" } },
     families = { { "accent", 343, 24, 0.07, "#D95F82" }, { "accent3", 38, 12, 0.4, "#B9852A" }, { "accent2", 90, 30, 0.2, "#8BA673" } },
     battery = { 40, 78, 42, "#8E1F43", "left", "#FFF8F1" }, more = { 1206, 178, "#B92B56", "#FFFFFF" }, clock_at = { 806, 214, 280, 236 },
-    short = { h = 1404, below = 1540, page = "spage", inner = "sinner", shift = -140 } }
+    short = { h = 1404, below = 1756, page = "spage", inner = "sinner", shift = -140, grow = true, lead = 0.4, stretch = { { 1244, 900 }, 420 } } }
 function S.coquette.clock(p)
     local INK, DEEP = p:col("text", "#4A1A2C"), p:col("accent", "#B92B56")
     local now, h = time(), tonumber(os.date("%H"))
@@ -181,6 +183,13 @@ function S.coquette.draw(p, st)
         p:tilt(i == 1 and -6 or 5, i == 1 and 230 or 476, i == 1 and 1028 or 1034, -104, -30, 208, 262, { sprite = "tag", shadow = false }, function(q)
             q:put(g[1], 0, 140, 104, { title = true, color = DEEP, align = "center", w = 170 })
             q:put(g[2], 0, 194, 36, { color = INK, align = "center", w = 180 })
+        end)
+    end
+    p:flip(1112, 1012)
+    if st.quote then
+        p:tilt(2.5, 690, 1004, 0, 0, 430, 300, { fill = "#FFFDF8", shadow = true }, function(q)
+            q:box(9, 9, 412, 282, 3, "#F0A9BD")
+            q:note{ head = "A little love note:", hx = 30, hy = 56, hpx = 40, hcolor = DEEP, hw = 340, x = 30, y = 70, w = 370, h = 210, max = 50, min = 32, color = INK, quiet = DEEP }
         end)
     end
     if st.on.next_read then
@@ -292,6 +301,8 @@ function S.owl.draw(p, st)
             if d.minutes > 0 then p:put(d.minutes .. "m", x, y - 34 - m * 32, 32, { color = LT, align = "center" }) end
         end
     end
+    p:flip(1206, 1248)
+    if st.quote then p:note{ x = 600, y = 1290, w = 636, h = 130, max = 42, min = 31, small = 28, lead = 1.06, align = "right", color = LT, quiet = LAV } end
     if st.on.next_read then
         local e = st.list[1]
         if #st.list > 1 then
@@ -401,6 +412,13 @@ function S.academic.draw(p, st)
         end)
         p:goalZone(660, 940, 560, 200)
     end
+    p:flip(1200, 1394)
+    if st.quote then
+        p:tilt(-1.5, 690, 1160, 0, 0, 506, 236, { fill = "#F6EBD0", shadow = true }, function(q)
+            q:rect(0, 61, 506, 3, RED)
+            q:note{ head = "NOTED IN THE MARGIN", hx = 24, hy = 46, hpx = 36, hcolor = RED, hw = 460, x = 24, y = 72, w = 458, h = 156, max = 46, min = 30, face = "alt", color = "#26201A", quiet = BLUE, from_face = "alt", lead = 1.05 }
+        end)
+    end
     if st.on.next_read then
         local e = st.list[1]
         p:tilt(-1.5, 690, 1160, 0, 0, 506, 236, { fill = "#F6EBD0", shadow = true }, function(q)
@@ -472,6 +490,12 @@ function S.cottage.draw(p, st)
         p:blit(j[1], x - 6, 1108)
         p:put(j[2], x + 110, 1312, 76, { title = true, color = INK, align = "center", w = 130 })
         p:put(j[3], x + 110, 1350, 32, { color = INK, align = "center", w = 132 })
+    end
+    p:flip(1186, 1388)
+    if st.quote then
+        p:tilt(2, 610, 1124, 0, 0, 580, 268, { sprite = "packet", shadow = 16 }, function(q)
+            q:note{ head = "Words to plant", hx = 24, hy = 66, hpx = 46, htitle = true, hcolor = "#FFF7E2", x = 26, y = 94, w = 528, h = 164, max = 44, min = 30, color = "#34301F", quiet = RED, align = "center" }
+        end)
     end
     if st.on.next_read then
         local e = st.list[1]
@@ -560,7 +584,7 @@ function S.rose.draw(p, st)
         p:goalZone(560, 1100, 700, 270)
     end
     p:blit("front", -40, 1140)
-    local y, room = 1456, st.on.next_read and 650 or 1100
+    local y, room = 1456, (st.on.next_read or st.quote) and 650 or 1100
     if st.goal then
         local cups = math.min(1, st.got / st.goal.n) * 3
         p:put(st.met and "All three cups poured" or cups < 0.15 and "The tea is waiting" or cups < 1 and "The first cup is poured" or cups < 2 and "The second cup is cooling" or "One last cup", 60, y, 66, { title = true, color = INK, w = room })
@@ -571,6 +595,12 @@ function S.rose.draw(p, st)
     if st.on.today_time and st.unit ~= "minutes" then f[#f + 1] = some(st.minutes, "minute", "minutes") end
     if st.on.today_pages and st.unit ~= "pages" then f[#f + 1] = some(st.today_pages, "page", "pages") end
     if #f > 0 then p:put(table.concat(f, ", and ") .. " today", 64, y + 50, 38, { bold = true, color = ROSE, w = room }) end
+    p:flip(1206, 1392)
+    if st.quote then
+        local x, y0 = 738, 1390
+        p:shade(x + 6, y0 + 9, 470, 150); p:rect(x, y0, 470, 150, "#FFFDF7"); p:box(x + 8, y0 + 8, 454, 134, 3, p:col("accent3", "#E3B95F"))
+        p:note{ x = x + 24, y = y0 + 13, w = 422, h = 126, max = 42, min = 29, small = 28, lead = 1, bold = true, align = "center", color = INK, quiet = ROSE }
+    end
     if st.on.next_read then
         local x, y0, e = 738, 1390, st.list[1]
         p:shade(x + 6, y0 + 9, 470, 150); p:rect(x, y0, 470, 150, "#FFFDF7"); p:box(x + 8, y0 + 8, 454, 134, 3, p:col("accent3", "#E3B95F"))
@@ -597,10 +627,10 @@ S.plain = { menu_at = { 88, 54 }, close_at = { 1194, 54 },
     lines = { "EXTRA! GOAL MET!", "READER TRIUMPHS AGAIN", "GOOD GIRL." },
     fonts = { main = { "Spectral-Medium.ttf", "IMFePIrm28P.ttf" }, alt = { "Spectral-Medium.ttf", "IMFePIit28P.ttf" }, mast = { "PirataOne-Regular.ttf", "PirataOne-Regular.ttf" } },
     battery = { 1152, 66, 28, "#111111", "right" }, more = { 1194, 134, "#111111", "#FFFFFF" }, clock_at = { 48, 206, 330, 42 } }
-function S.plain.controls(p, arrow)
+function S.plain.controls(p, arrow, close)
     local K = p:col("text", "#111111")
     if arrow then p:line({ { 60, 44 }, { 88, 64 }, { 116, 44 } }, 7, K) end
-    p:line({ { 1178, 38 }, { 1210, 70 } }, 7, K); p:line({ { 1210, 38 }, { 1178, 70 } }, 7, K)
+    if close then p:line({ { 1178, 38 }, { 1210, 70 } }, 7, K); p:line({ { 1210, 38 }, { 1178, 70 } }, 7, K) end
 end
 function S.plain.clock(p) p:put(time() .. " edition", 52, 238, 32, { title = true, bold = true, color = p:col("text", "#111111"), w = 320 }) end
 function S.plain.draw(p, st)
@@ -686,6 +716,8 @@ function S.plain.draw(p, st)
         p:goalZone(40, 1200, 385, 340)
     end
     -- classified: the next read
+    p:flip(452, 1472, 780, 1500)
+    if st.quote then p:note{ head = "QUOTE OF THE DAY", hx = 618, hy = 1240, hpx = 30, hbold = true, halign = "center", hw = 360, x = 446, y = 1262, w = 344, h = 250, max = 46, min = 30, small = 27, face = "alt", align = "center", color = K, quiet = K } end
     if st.on.next_read then
         p:put("WANTED: NEXT READ", 618, 1240, 30, bold{ align = "center", w = 360 })
         local e = st.list[1]
@@ -734,7 +766,7 @@ end
 -- ---------------------------------------------------------------- inside Simple UI
 -- Between its bars there is room for 1264 x 1404. The tabs become one low strip at the foot,
 -- so that the page above can be as large as possible.
-local BELOW = 1540
+local BELOW = 1756 -- every height the pictures fit
 local function strip(px, base, colors, o, before)
     return function(p, tabs, zone, on)
         if before then before(p, on) end
@@ -780,7 +812,7 @@ S.plain.short = { h = 1404, below = BELOW, strip = true, home = { top = 40, bott
             zone(x, 1290, 253, 114, tab[1])
         end
     end }
-S.dragon.short = { h = 1404, below = BELOW, inner = "sinner", home = { top = 26, bottom = 1660, area = 1404, own_tabs = true },
+S.dragon.short = { h = 1404, below = BELOW, home_below = 1540, inner = "sinner", home = { top = 26, bottom = 1660, area = 1404, own_tabs = true },
     tabs = function(p, tabs, zone, on)
         for i, tab in ipairs(tabs) do
             local y = 40 + (i - 1) * 268
@@ -789,6 +821,6 @@ S.dragon.short = { h = 1404, below = BELOW, inner = "sinner", home = { top = 26,
         end
     end }
 
-for id, scene in pairs(require("ms_papers").scenes) do S[id] = scene end
+for _, more in ipairs({ "ms_papers", "ms_crafts", "ms_lace", "ms_jams" }) do for id, scene in pairs(require(more).scenes) do S[id] = scene end end
 
 return S

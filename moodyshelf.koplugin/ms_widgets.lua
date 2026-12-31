@@ -19,6 +19,33 @@ local function lh(c, size, o) return select(2, c:measure("Ag", size, o)) end
 local function titleH(c) return lh(c, 15, { title = true }) + S(6) end
 
 local function dot(c, x, y, r, hex) c:rrect(x - r, y - r, 2 * r, 2 * r, r, hex) end
+-- Paper held by a thumbtack in each corner, its corners curling up under them.
+W.TACKS = { "#FF3E8F", "#FFDD1F", "#35C46A", "#12B5E6" }
+function W.tack(c, x, y, r, color)
+    dot(c, x + r * 0.35, y + r * 0.45, r, Theme.mix(c.theme.card, "#000000", 0.3))
+    dot(c, x, y, r, "#1B1020"); dot(c, x, y, r * 0.8, Theme.mix(color, "#000000", 0.3))
+    dot(c, x - r * 0.06, y - r * 0.1, r * 0.58, color); dot(c, x - r * 0.24, y - r * 0.3, r * 0.18, "#FFFFFF")
+end
+function W.tacked(c, x, y, w, h, filled)
+    local t = c.theme
+    local small = h < S(230) and not t.roomy -- a card is packed closer than a menu
+    local f = small and S(8) or S(13)
+    local folds = { { x, y, 1, 1, f * 0.8 }, { x + w, y, -1, 1, f }, { x, y + h, 1, -1, f }, { x + w, y + h, -1, -1, f * 1.2 } }
+    local function sheet(d) -- the paper without its corners
+        local a, b, e, g = folds[1][5], folds[2][5], folds[3][5], folds[4][5]
+        return { { x + a, y + d }, { x + w - b, y + d }, { x + w - d, y + b }, { x + w - d, y + h - g }, { x + w - g, y + h - d }, { x + e, y + h - d }, { x + d, y + h - e }, { x + d, y + a } }
+    end
+    if filled then c:poly(sheet(0), t.card) end
+    c:stroke(sheet(S(0.75)), true, S(1.5), t.border)
+    local back = Theme.mix(t.card, t.border, 0.16)
+    for i, q in ipairs(folds) do
+        local px, py, sx, sy, n = q[1], q[2], q[3], q[4], q[5]
+        local flap = { { px, py + sy * n }, { px + sx * n * 0.5, py + sy * n * 1.02 }, { px + sx * n * 0.98, py + sy * n * 0.94 }, { px + sx * n * 1.02, py + sy * n * 0.5 }, { px + sx * n, py } }
+        if filled then c:poly(flap, back) end
+        c:stroke(flap, true, S(1.3), t.border)
+        W.tack(c, px + sx * n * (small and 0.62 or 1.12), py + sy * n * (small and 0.62 or 1.12), S(small and 3.4 or 5), W.TACKS[i])
+    end
+end
 function W.frame(c, x, y, w, h)
     local t = c.theme
     local r, f = S(t.radius), t.frame
@@ -35,6 +62,7 @@ function W.frame(c, x, y, w, h)
         c:border(x + S(3), y + S(3), w - S(6), h - S(6), S(1), math.max(0, r - S(3)), Theme.mix(t.card, t.border, 0.6))
         return
     end
+    if f == "tacks" and lined then return W.tacked(c, x, y, w, h, filled) end
     if filled then c:rrect(x, y, w, h, r, t.card) end
     if not lined then return end
     if f == "scallop" then f = "single" end
@@ -829,10 +857,82 @@ W.next_read = {
 W.shelf = {
     height = function(c) return shell(c, S(110) + S(Shelf.PLANK)) end,
     draw = function(c, x, y, w, h)
-        local list = Shelf.select(Data.books, "finished")
-        local ix, iy, iw = card(c, x, y, w, h, "My shelf", nil, function() c.app:openShelf("finished") end)
-        local pages = Shelf.pack(list, iw - S(12), S(108), 1)
+        local list, from = Shelf.mini()
+        local function menu() c.app.actions.miniShelf(c.app) end
+        local ix, iy, iw = card(c, x, y, w, h, "My shelf", nil, function() if #list > 0 then c.app:openShelf(from) else menu() end end)
+        c:zone(x, y, w, h, nil, menu)
+        if #list == 0 then c:paragraph(Shelf.miniEmpty(from), ix, iy + S(20), iw, 3, { size = 14, color = c.theme.muted, align = "center" }) return end
+        local pages = Shelf.pack(list, iw - S(12), S(108), 1, true)
         Shelf.drawRow(c, pages[1] and pages[1][1], ix + S(6), iy, iw - S(12), S(110))
+    end,
+}
+
+-- Both wait for a tap: another quote, another word, or a little talk.
+W.quotes = {
+    height = function(c, w) return shell(c, S(w > WIDE and 74 or 112)) end,
+    draw = function(c, x, y, w, h)
+        local Critter = require("ms_critter")
+        local q = Critter.quote()
+        local ix, iy, iw = card(c, x, y, w, h, "Quote", "another", function() Critter.nextQuote(c.app) end)
+        local room = h - shell(c, 0) - lh(c, 12) - S(3)
+        local size = 17
+        while size > 10 and #c:wrap("“" .. q[1] .. "”", size, iw, 20, { title = true }) * lh(c, size, { title = true }) > room do size = size - 1 end
+        c:paragraph("“" .. q[1] .. "”", ix, iy, iw, math.max(1, math.floor(room / lh(c, size, { title = true }))), { size = size, title = true, align = "center" })
+        c:text(q[2], ix, y + h - S(PAD) - lh(c, 12), { size = 12, color = c.theme.muted, align = "center", w = iw })
+    end,
+}
+W.critter = {
+    height = function(c) return 2 * S(PAD) + S(c.tight and 88 or 104) end,
+    draw = function(c, x, y, w, h)
+        local Critter = require("ms_critter")
+        W.frame(c, x, y, w, h)
+        local line, t = Critter.now(), c.theme
+        local size = math.min(h - S(12), w * 0.34)
+        Critter.draw(c, line.mood, x + S(8), y + (h - size) / 2, size)
+        local bx, by = x + size + S(20), y + S(12)
+        local bw, bh = w - size - S(32), h - S(24)
+        local fill, edge = Theme.mix(t.card, t.accent, 0.1), t.accent
+        c:rrect(bx, by, bw, bh, S(12), edge)
+        c:poly({ { bx + S(3), by + bh * 0.42 }, { bx - S(10), by + bh * 0.58 }, { bx + S(3), by + bh * 0.66 } }, edge)
+        c:rrect(bx + S(2), by + S(2), bw - S(4), bh - S(4), S(10), fill)
+        c:poly({ { bx + S(4), by + bh * 0.46 }, { bx - S(5.5), by + bh * 0.575 }, { bx + S(4), by + bh * 0.62 } }, fill)
+        local iw, size2 = bw - S(24), 17
+        while size2 > 10 and #c:wrap(line.text, size2, iw, 20, {}) * lh(c, size2) > bh - S(12) do size2 = size2 - 1 end
+        local rows = #c:wrap(line.text, size2, iw, 20, {})
+        c:paragraph(line.text, bx + S(12), by + (bh - rows * lh(c, size2)) / 2, iw, rows, { size = size2, align = "center" })
+        local function menu() require("ms_actions").friend(c.app) end
+        c:zone(x, y, size + S(12), h, function() Critter.chat(c.app) end, menu)
+        c:zone(bx, y, w - size - S(20), h, function() Critter.again(c.app) end, menu)
+    end,
+}
+W.plant = {
+    height = function(c) return 2 * S(PAD) + S(c.tight and 104 or 120) end,
+    draw = function(c, x, y, w, h)
+        local Care = require("ms_care")
+        W.frame(c, x, y, w, h)
+        local s, t = Care.plant(), c.theme
+        local size = math.min(h - S(10), w * 0.44)
+        Care.draw(c, s, x + S(6), y + (h - size) / 2, size)
+        local tx = x + size + S(10)
+        local tw = x + w - S(10) - tx
+        local title, how = "A little plant", "Water it every day and watch it grow."
+        if s then title, how = Care.words(s) end
+        local label, act = Care.button(s)
+        c:text(title, tx, y + S(12), { size = 17, title = true, bold = true, color = t.accent, align = "center", w = tw })
+        local top = y + S(16) + lh(c, 17, { title = true })
+        local room = y + h - S(label and 46 or 10) - top
+        local px = 15
+        while px > 9 and #c:wrap(how, px, tw, 20, {}) * lh(c, px) > room do px = px - 1 end
+        c:paragraph(how, tx, top, tw, math.max(1, math.floor(room / lh(c, px))), { size = px, align = "center" })
+        local function menu() Care.about(c.app) end
+        c:zone(x, y, w, h, menu, menu)
+        if label then
+            local bw = math.min(tw, S(150))
+            local bx, by = tx + (tw - bw) / 2, y + h - S(40)
+            c:rrect(bx, by, bw, S(30), S(15), t.accent)
+            c:text(label, bx, by + S(5), { size = 14, bold = true, color = Theme.on(t.accent), align = "center", w = bw })
+            c:zone(bx, by - S(4), bw, S(40), function() act(c.app) end, menu)
+        end
     end,
 }
 

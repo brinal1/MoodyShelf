@@ -31,7 +31,7 @@ function K:paper(p, kind, x, y, w, h)
     local pad = self.pads[kind] or { 0, 0, 0, 0 }
     if t.frame ~= own.frame or t.card_style ~= own.card_style or t.radius ~= own.radius then
         -- the reader chose another widget look: use exactly that
-        if kind ~= "none" or t.card_style ~= own.card_style then
+        if kind ~= "none" or self.poster or t.card_style ~= own.card_style then
             local q = p.k
             local c = p.c
             local theme = c.theme
@@ -46,6 +46,19 @@ function K:paper(p, kind, x, y, w, h)
         if t.card ~= own.card then p:rect(x + 14, y + 16, w - 28, h - 32, t.card) end
     end
     return x + pad[1], y + pad[2], w - pad[1] - pad[3], h - pad[2] - pad[4]
+end
+
+-- Everything on one big sheet: k.poster = { y, h }. The picture is 1310 tall; a shorter one
+-- leaves out its middle, a taller one repeats it.
+function K:sheetUp(p)
+    local y, h = self.poster[1], self.poster[2]
+    if p.short and p.extra and p.extra > 0 then h = h + p.extra end
+    local half = math.floor(math.min(h, 1310) / 2)
+    p:part("poster", 0, y, 0, 0, 1264, half)
+    for at = half, h - half - 1, 40 do p:part("poster", 0, y + at, 0, 640, 1264, math.min(40, h - half - at)) end
+    p:part("poster", 0, y + h - half, 0, 1310 - half, 1264, half)
+    if p.t.card ~= self.own.card then p:rect(62, y + 104, 1140, h - 210, p.t.card); p:rect(130, y + 44, 1000, 62, p.t.card); p:rect(130, y + h - 108, 990, 56, p.t.card) end
+    self.page_ink, self.wall = self.ink, self.sheet
 end
 
 -- One day, by the theme's symbol: "on", "gold" or "off".
@@ -131,7 +144,10 @@ local function rankColors(k) return { k.hot, k.second, k.third, Theme.mix(k.hot,
 local E = {}
 Tabs.E = E
 
-local function dayMark(k, p, d, x, y, r) k:mark(p, d.read and (d.gold and "gold" or "on") or "off", x, y, r) end
+local function dayMark(k, p, d, x, y, r)
+    if k.day and d.read and not d.gold and p.t.emblem == k.own.emblem then return k.day(p, d, x, y, r) end
+    k:mark(p, d.read and (d.gold and "gold" or "on") or "off", x, y, r)
+end
 
 E.week_rewards = { h = 300, min = 640, draw = function(p, k, w, h, app)
     local week = Data.summary.rewards.weeks[1]
@@ -216,12 +232,13 @@ local function bars(p, k, w, h, y, list, hot)
     for _, d in ipairs(list) do max = math.max(max, d.n) end
     local base, bw = h - 40, w / count
     local clear = k.chart.top and math.min(26, bw * 0.42) * ((k.chart.lift or 1.2) + 0.6) + 2 or 9 -- what stands on top of a bar
+    if type(k.chart.top) == "string" then clear = 2 * math.min(bw, 105) * (k.chart.width or 0.3) + 6 end
     local tall = base - y - 28 - clear
     local pts = {}
     for i, d in ipairs(list) do
         local x, bh = (i - 0.5) * bw, d.n > 0 and math.max(5, tall * d.n / max) or 2
         pts[i] = { x, base - bh }
-        local col = i == hot and k.hot or k.second
+        local col = i == hot and (k.chart.hot or k.hot) or k.chart.color or k.second
         if k.chart.style == "line" then -- drawn below
         elseif k.chart.style == "hatch" then
             local half = math.min(bw * 0.32, 38)
@@ -229,8 +246,9 @@ local function bars(p, k, w, h, y, list, hot)
         else
             local half = math.min(bw, 105) * (k.chart.width or 0.3)
             p:rect(x - half, base - bh, 2 * half, bh, col, k.chart.round or 0)
+            if k.chart.bands then for yy = base - 14, base - bh + 6, -14 do p:rect(x - half, yy, 2 * half, 3.5, k.sheet) end end
             if k.chart.edge then p:box(x - half, base - bh, 2 * half, bh, 2, k.chart.edge) end
-            if k.chart.top and d.n > 0 then local r = math.min(26, bw * 0.42); p:blit("tip", x - r, base - bh - r * (k.chart.lift or 1.2), r / 36) end
+            if k.chart.top and d.n > 0 then local own = type(k.chart.top) == "string"; local r = own and math.min(bw, 105) * (k.chart.width or 0.3) or math.min(26, bw * 0.42); p:blit(own and k.chart.top or "tip", x - r, base - bh - r * (k.chart.lift or 1.2), r / 36) end
         end
         p:put(d.label, x, h - 6, 30, { align = "center", color = i == hot and k.hot or k.dim, bold = i == hot, w = bw })
     end
@@ -345,7 +363,8 @@ E.profile = { h = function(w) return w < 800 and 312 or 262 end, min = 620, draw
     local pr = Data.summary.profile
     local x, a = w / 2, "center"
     p:put(k.profile_says, x, 34, 34, { align = a, color = k.dim, w = w })
-    p:put(pr.title, x, 114, 88, { title = true, bold = k.head_bold, align = a, color = k.hot, w = w - 150 })
+    local tw = p:width(pr.title, 88, { title = true, bold = k.head_bold })
+    p:put(pr.title, x, 114, math.max(40, 88 * math.min(1, (w - 165) / tw)), { title = true, bold = k.head_bold, align = a, color = k.hot, w = w - 150 })
     for _, sx in ipairs({ 36, w - 36 }) do k:mark(p, "gold", sx, 86, 34) end
     local change = W.changeLine()
     local last = p:flow({ { table.concat(pr.lines, " "), k.ink } }, x, 172, w, 36, 45, change and 3 or 4, { align = a })
@@ -469,6 +488,18 @@ end
 E.reading = coverRow("Reading now", "reading", "Nothing open right now.")
 E.tbr = coverRow("To be read", "tbr", "Long-press any book on the shelf to add it to your TBR.")
 E.favorites = coverRow("Favorites", "fav", "Books you rate highly land here. Long-press any book to add it yourself.", true)
+-- One board of the reader's own shelf, books only.
+E.shelf = { h = 390, min = 560, draw = function(p, k, w, h, app)
+    local list, from = Shelf.mini()
+    local y = k:head(p, w, "My shelf", #list > 0 and count(#list, "book", "books") or nil)
+    local function menu() app.actions.miniShelf(app) end
+    p:zone(0, 0, w, h, function() if #list > 0 then app:openShelf(from) else menu() end end, menu)
+    if #list == 0 then return k:say(p, Shelf.miniEmpty(from), 0, y + 44, w, 4, 36) end
+    local tall = math.floor((h - y - 52) * p.k)
+    local wide = math.floor((w - 36) * p.k)
+    local pages = Shelf.pack(list, wide, tall, 1, true)
+    Shelf.drawRow(app.canvas, pages[1] and pages[1][1], p.ox + 18 * p.k, p.oy + y * p.k, wide, tall, function() p:part("plank", 0, y + tall / p.k - 5, 0, 0, w, 60) end)
+end }
 E.dnf = coverRow("Did not finish", "dnf", "No abandoned books. No judgment if that changes.")
 
 -- ---- what usually lives on Home
@@ -508,7 +539,7 @@ E.day_goal = { h = 170, min = 420, draw = function(p, k, w, h, app)
     k:meter(p, 0, y + 40, w, got / g.n, k.hot)
     p:zone(0, 0, w, h, function() app:editDayGoal() end)
 end }
-E.next_read = { h = 310, min = 520, draw = function(p, k, w, h, app)
+E.next_read = { h = function(w) return w > 700 and (Store.get("next_count", 1) > 1 and 310 or 226) or 236 end, min = 440, draw = function(p, k, w, h, app)
     local n = w > 700 and Store.get("next_count", 1) or 1
     local list, total = Core.recommend(Data.books, Store.get("next_offset", 0), n)
     local y = k:head(p, w, "Next read", total > n and "another" or nil)
@@ -518,11 +549,78 @@ E.next_read = { h = 310, min = 520, draw = function(p, k, w, h, app)
         local x, cw = (i - 1) * col, ch / 1.5
         p:cover(r.book, x, y, cw, ch, k.gray)
         local tx, tw = x + cw + 22, col - cw - 34
-        local last = p:title(r.book.title, tx, y + 44, tw, { 46, 40, 34, 30 }, 3, { title = true, bold = k.head_bold, color = k.ink })
-        p:flow({ { r.reason .. ".", k.dim } }, tx, last + 48, tw, 32, 40, 3)
+        local last = p:title(r.book.title, tx, y + 44, tw, { 46, 40, 34, 30 }, n > 1 and 3 or 2, { title = true, bold = k.head_bold, color = k.ink })
+        p:flow({ { r.reason .. ".", k.dim } }, tx, last + 46, tw, 32, 38, n > 1 and 3 or last > y + 60 and 1 or 2)
         p:zone(x, y, col, ch, function() app:openBook(r.book) end, function() app:bookOptions(r.book) end)
     end
     if total > n then p:zone(w - 200, -20, 220, 90, function() app:another(n) end) end
+end }
+
+-- Plain words in the middle of a box, as large as fits.
+local function centered(p, text, x, y, w, h, px, least, o)
+    local count
+    while true do
+        local cur, gap = 0, p:width("a a", px, o) - 2 * p:width("a", px, o)
+        count = 1
+        for word in text:gmatch("%S+") do
+            local ww = p:width(word, px, o)
+            if cur > 0 and cur + gap + ww > w then cur, count = 0, count + 1 end
+            cur = cur + (cur > 0 and gap or 0) + ww
+        end
+        if px <= least or count * px * 1.24 <= h then break end
+        px = px - 2
+    end
+    p:flow({ { text, o.color } }, x + w / 2, y + h / 2 - (count - 1) * px * 0.62 + px * 0.33, w + 4, px, px * 1.24, count + 1, { align = "center", title = o.title })
+end
+E.quotes = { h = function(w) return w > 700 and 290 or 400 end, min = 420, draw = function(p, k, w, h, app)
+    local Critter = require("ms_critter")
+    local q = Critter.quote()
+    local y = k:head(p, w, "Quote", "another")
+    centered(p, "“" .. q[1] .. "”", 20, y, w - 40, h - y - 56, 52, 26, { title = true, color = k.ink })
+    p:put(q[2], w / 2, h - 14, 32, { align = "center", color = k.dim, w = w - 20 })
+    p:zone(-10, -10, w + 20, h + 20, function() Critter.nextQuote(app) end)
+end }
+E.critter = { h = 280, min = 520, draw = function(p, k, w, h, app)
+    local Critter = require("ms_critter")
+    local line = Critter.now()
+    local size = math.min(h, 290, w * 0.36)
+    Critter.draw(p.c, line.mood, p.ox - 6 * p.k, p.oy + (h - size) / 2 * p.k, size * p.k)
+    local bx, by, bw, bh = size + 36, 14, w - size - 40, h - 28
+    local edge, fill = k.hot, Theme.mix(k.sheet, k.hot, 0.1)
+    local function tail(dx, color)
+        local pts = { { bx + 6, by + bh * 0.42 + dx }, { bx - 26 + dx * 1.6, by + bh * 0.58 }, { bx + 6, by + bh * 0.68 - dx } }
+        for i, q in ipairs(pts) do pts[i] = { p.ox + q[1] * p.k, p.oy + q[2] * p.k } end
+        p.c:poly(pts, color)
+    end
+    p:rect(bx, by, bw, bh, edge, 30); tail(0, edge)
+    p:rect(bx + 4, by + 4, bw - 8, bh - 8, fill, 27); tail(6, fill)
+    centered(p, line.text, bx + 28, by + 14, bw - 56, bh - 28, 48, 26, { color = k.ink })
+    local function menu() require("ms_actions").friend(app) end
+    p:zone(-10, 0, size + 30, h, function() Critter.chat(app) end, menu)
+    p:zone(bx, 0, bw, bh + 14, function() Critter.again(app) end, menu)
+end }
+E.plant = { h = 320, min = 420, draw = function(p, k, w, h, app)
+    local Care = require("ms_care")
+    local s = Care.plant()
+    local size = math.min(h, 330, w * 0.46)
+    Care.draw(p.c, s, p.ox - 4 * p.k, p.oy + (h - size) / 2 * p.k, size * p.k)
+    local x = size + 14
+    local tw = w - x - 6
+    local title, how = "A little plant", "Water it every day and watch it grow."
+    if s then title, how = Care.words(s) end
+    local label, act = Care.button(s)
+    local foot = label and 84 or 0
+    centered(p, title, x, 6, tw, 76, w > 700 and 50 or 40, 28, { title = true, color = k.hot })
+    centered(p, how, x, 84, tw, h - 92 - foot, w > 700 and 40 or 34, 24, { color = k.ink })
+    local function menu() Care.about(app) end
+    p:zone(-10, 0, w + 20, h, menu, menu)
+    if label then
+        local bw = math.min(tw, w > 700 and 360 or 300)
+        local bx = x + (tw - bw) / 2
+        p:rect(bx, h - 74, bw, 64, k.hot, 32)
+        p:put(label, bx + bw / 2, h - 30, 34, { align = "center", bold = true, color = Theme.on(k.hot), w = bw - 30 })
+        p:zone(bx, h - 82, bw, 80, function() act(app) end, menu)
+    end
 end }
 
 -- ---------------------------------------------------------------- where things go
@@ -623,8 +721,9 @@ local function drawBox(p, k, b, app)
         local e = E[b.id]
         local ink = k
         if k.on_paper and k.on_paper[b.kind] then ink = setmetatable(Theme.copy(k.on_paper[b.kind]), { __index = k }); ink.on_paper = nil end
+        if k.tones and k.tones[b.id] then ink = setmetatable(Theme.copy(k.tones[b.id]), { __index = k }) end
         local t, own = p.t, k.own
-        if t.card ~= own.card and (b.kind ~= "none" or t.card_style ~= own.card_style) then -- the reader's own card color: keep the words readable on it
+        if t.card ~= own.card and (b.kind ~= "none" or k.poster or t.card_style ~= own.card_style) then -- the reader's own card color: keep the words readable on it
             local lum, on = Theme.lum(t.card), Theme.on(t.card)
             local function clear(c, instead) return math.abs(Theme.lum(c) - lum) > 70 and c or instead end
             ink = setmetatable({ sheet = t.card, ink = clear(ink.ink, on), hot = clear(ink.hot, on), dim = clear(ink.dim, Theme.mix(t.card, on, 0.75)), soft = Theme.mix(t.card, on, 0.2), lines = Theme.mix(t.card, on, 0.3), today = Theme.mix(t.card, on, 0.12) }, { __index = ink })
@@ -635,7 +734,8 @@ local function drawBox(p, k, b, app)
         local nh = natural(b.id, iw / s, app)
         local h2 = e.stretch and ih / s or math.min(ih / s, nh * 1.25)
         local top = b.kind == "none" and 0 or math.min(8, (ih - h2 * s) / 2)
-        e.draw(q:inset(ix, iy + top, s), ink, iw / s, h2, app)
+        local draw = k.draws and k.draws[b.id] or e.draw -- a theme can have its own way of saying it
+        draw(q:inset(ix, iy + top, s), ink, iw / s, h2, app)
     end
     if b.tilt then
         if b.w > 640 then b.tilt = b.tilt > 0 and 0.6 or -0.6 end
@@ -668,33 +768,71 @@ end
 local function bookshelf(p, k, app, c)
     local x0, y0, w, h = k.region[1], k.region[2], k.region[3], k.region[4]
     local x, y = x0, y0 + 42
+    local top_y = y
     for _, f in ipairs(Shelf.FILTERS) do
-        local label = f.name .. " " .. Data.summary.counts[f.id]
+        local label = f.name .. " " .. Shelf.count(f.id)
         local lw = p:width(label, 33) + 34
         if x + lw > x0 + w then x, y = x0, y + 62 end
-        pill(p, k, label, x, y, app.filter == f.id, function() app.filter = f.id; app.page = 1; app:refresh() end)
+        pill(p, k, label, x, y, not app.query and app.filter == f.id, function() app:setFilter(f.id) end)
         x = x + lw + 10
     end
-    x, y = x0, y + 62
+    if y > top_y then x = x + 26 else x, y = x0, y + 62 end -- share the second line when the filters needed one
+    local series = app.filter == "series" and not app.query
+    local list = app.query and Core.search(Data.books, app.query) or series and Shelf.allSeries() or Shelf.select(Data.books, app.filter)
     local style = Store.get("shelf_style", "random")
-    local styles, sorts = { covers = "Covers", spines = "Spines", random = "Mixed", custom = "My mix" }, { recent = "Newest", title = "Title", author = "Author" }
-    x = x + pill(p, k, "View: " .. styles[style], x, y, false, function() app.actions.shelfStyle(app) end) + 10
-    x = x + pill(p, k, "Sort: " .. sorts[Store.get("shelf_sort", "recent")], x, y, false, function() app.actions.shelfSort(app) end) + 10
-    if style == "random" then pill(p, k, "Shuffle", x, y, false, function() Store.set("shelf_seed", Store.get("shelf_seed", 1) + 1); app:refresh() end) end
+    local styles, sorts = Shelf.STYLES, { recent = "Newest", title = "Title", author = "Author" }
+    local function control(label, on, tap)
+        local lw = p:width(label, 33) + 34
+        if x > x0 and x + lw > x0 + w then x, y = x0, y + 62 end
+        x = x + pill(p, k, label, x, y, on, tap) + 10
+    end
+    if app.picked then
+        control(app.picked.n .. " selected", true, function() app.actions.picked(app) end)
+        control("What to do…", false, function() app.actions.picked(app) end)
+        control("Select all", false, function() app:pickAll(list) end)
+        control("Cancel", false, function() app:endPick() end)
+    elseif app.query then
+        control(Shelf.queryLabel(app.query) .. ": " .. #list .. " found", true, function() app.actions.search(app) end)
+        control("Clear", false, function() app:search(nil) end)
+    else control("Search", false, function() app.actions.search(app) end) end
+    if not app.picked then -- while selecting, nothing else to press
+        if not series then control("View: " .. styles[style], false, function() app.actions.shelfStyle(app) end) end
+        if not app.query then control("Sort: " .. sorts[Store.get("shelf_sort", "recent")], false, function() app.actions.shelfSort(app) end) end
+        if style == "random" and not series and not app.query then control("Shuffle", false, function() Store.set("shelf_seed", Store.get("shelf_seed", 1) + 1); app:refresh() end) end
+    end
     y = y + 44
-    local list = Shelf.select(Data.books, app.filter)
     app.pages = 1
     if #list == 0 then
         app.page = 1
         local bx, by, bw = k:paper(p, k.kind, x0 + 40, y + 60, w - 80, 260)
         if k.kind == "none" then bx, by, bw = x0 + 60, y + 90, w - 120 end
-        k:say(p, ({ tbr = "Your TBR is empty. Long-press a book in Unread to add it.", dnf = "Nothing here. Long-press a book to mark it as did not finish.",
-            fav = "No favorites yet. Long-press a book to rate it or make it a favorite." })[app.filter] or "No books here yet.", bx + bw / 2, by + 90, bw - 40, 3, 42, k.ink, { align = "center" })
+        k:say(p, app.query and "Nothing found. Try part of a title, an author, a series or a genre." or Shelf.EMPTY[app.filter] or "No books here yet.", bx + bw / 2, by + 90, bw - 40, 4, 42, k.poster and k.page_ink or k.ink, { align = "center" })
         return
     end
     local n = Store.get("shelf_rows", 3)
     local bottom = y0 + h
     local function fit(room) local rh = (room - y) / n; return rh, math.floor((rh - 62) * p.k) end
+    if series then
+        n = math.min(n, 4)
+        app.pages = math.ceil(#list / n)
+        app.page = math.min(app.page, app.pages)
+        local rh = ((app.pages > 1 and bottom - 78 or bottom) - y) / n
+        for i = 1, n do
+            local s = list[(app.page - 1) * n + i]
+            local top = y + (i - 1) * rh
+            local tall = math.floor((rh - 112) * p.k)
+            local function plank() p:part("plank", x0 - 6, top + 62 + tall / p.k - 5, 0, 0, w + 12, 60) end
+            if s then
+                local note = Shelf.seriesNote(s)
+                local nw = p:put(note, x0 + w - 12, top + 42, 32, { align = "right", color = k.page_ink })
+                p:put(s.name, x0 + 12, top + 42, 42, { title = true, bold = k.head_bold, color = k.page_ink, w = w - 60 - (nw or 200) })
+                p:zone(x0, top - 6, w, 62, function() app.actions.series(app, s.key) end)
+                Shelf.seriesRow(c, s, p.ox + (x0 + 12) * p.k, p.oy + (top + 62) * p.k, math.floor((w - 24) * p.k), tall, plank, i)
+            else plank() end
+        end
+        pager(p, k, app, x0 + w / 2, bottom - 34)
+        return
+    end
     local rh, px = fit(bottom)
     local wide = math.floor((w - 24) * p.k)
     local pages = Shelf.pack(list, wide, px, n)
@@ -714,19 +852,20 @@ function Tabs.on(app)
     if Tabs.broken or not Scene.wanted() or not Scene.has(t) or not kits()[t.style] then return false end
     local w, h = app.body.dimen.w, app.body.dimen.h
     local dh = h / (w / 1264)
-    return dh >= (Draw.short(app) and 1200 or 1345) and dh <= 1755
+    return dh >= (Draw.short(app) and 1200 or 1345) and dh <= Scene.TALLEST
 end
 
 function Tabs.draw(app, c)
     local t = c.theme
     local kit = kits()[t.style]
     local gothic = t.style == "gothic"
-    local p, _, def = Draw.begin(app, c, Scene, "inner", gothic and "iback" or "back", t.style ~= "plain" and "inner")
+    local p, _, def = Draw.begin(app, c, Scene, "inner", (gothic and "iback" or require("ms_scenes")[t.style].iback or "back"), t.style ~= "plain" and "inner")
     local k = kit.make(p, Theme)
     if p.short then
         kits().compact(t.style, k)
         if p.extra and p.extra > 0 then local g = k.region; k.region = { g[1], g[2], g[3], g[4] + p.extra } end
     end
+    if app.tab == "shelf" and k.shelf_region then local g = k.shelf_region; k.region = { g[1], g[2], g[3], g[4] + (p.short and p.extra and p.extra > 0 and p.extra or 0) } end
     local month = k.plans.month
     month[#month + 1] = { p.short and 108 or 84, { "year_link", 1, kind = "none" } }
     setmetatable(k, K)
@@ -735,8 +874,8 @@ function Tabs.draw(app, c)
     local index = 1
     for i, tab in ipairs(Store.TABS) do if tab[1] == app.tab then index = i end end
     if index > 1 or base > 0 then
-        local at = k.tabon and k.tabon(index)
-        if at then p:blit(at[1], at[2], at[3]) end
+        local at = not (p.short and p.short.strip) and k.tabon and k.tabon(index) -- a strip brings its own
+        if at then p:blit(at[1], at[2], at[3] + (p.short and p.short.grow and p.extra or 0)) end
     end
     if k.strong or k.grow then p.strong, p.grow = k.strong, k.grow end
     do
@@ -745,6 +884,7 @@ function Tabs.draw(app, c)
     k.header(k, p, year and "year" or app.tab, index)
     if app.tab == "shelf" then bookshelf(p, k, app, c)
     else
+        if k.poster then k:sheetUp(p) end
         W.skip = base > 0 and Scene.TELLS or nil
         local rows = {}
         for _, r in ipairs(year and { Year.IDS } or W.rows(app.tab)) do

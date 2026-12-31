@@ -63,17 +63,19 @@ local function turned(src, angle, ax, ay)
     return dst, x0, y0
 end
 
-local function pmul(bb, img, x, y)
+-- from, to: only these rows of the picture
+local function pmul(bb, img, x, y, from, to)
     x, y = math.floor(x + 0.5), math.floor(y + 0.5)
-    local ox, oy = math.max(0, -x), math.max(0, -y)
-    local w, h = math.min(img:getWidth() - ox, bb:getWidth() - x - ox), math.min(img:getHeight() - oy, bb:getHeight() - y - oy)
+    local ox, oy = math.max(0, -x), math.max(from or 0, -y)
+    local w, h = math.min(img:getWidth() - ox, bb:getWidth() - x - ox), math.min((to or img:getHeight()) - oy, bb:getHeight() - y - oy)
     if w > 0 and h > 0 then bb:pmulalphablitFrom(img, x + ox, y + oy, ox, oy, w, h) end
 end
 
 function M.short(app)
     local def = require("ms_scenes")[Store.theme().style]
     local s = def and def.short
-    return s and app.embedded and app.body.dimen.h / app.body.dimen.w * 1264 < s.below and s or nil
+    local below = s and (app.tab == "home" and s.home_below or s.below)
+    return s and app.embedded and app.body.dimen.h / app.body.dimen.w * 1264 < below and s or nil
 end
 -- Lays the page's still art and returns a pen for it. slot: where the app keeps that art.
 function M.begin(app, c, Scene, slot, back, page)
@@ -84,11 +86,15 @@ function M.begin(app, c, Scene, slot, back, page)
     -- between Simple UI's bars there is less height: some themes have a shorter page for that
     local short = M.short(app)
     -- room to spare goes to what's above the strip of tabs
-    local extra = short and short.strip and math.max(0, H / W * 1264 - short.h) or 0
+    local extra = short and (short.strip or short.grow) and math.max(0, H / W * 1264 - short.h) or 0
     local PH = short and short.h + extra or 1680
     if short and page then page = slot == "inner" and short.inner or short.page or page end
     local k = math.min(W / 1264, H / PH)
     local ox, oy = (W - 1264 * k) / 2, (H - PH * k) / 2
+    local tall = not short and H - PH * k > 2 -- a screen longer than the picture: what's left goes above and below it
+    if tall then oy = (H - PH * k) * 0.5 end
+    -- a little of it above a picture that has no strip of its own
+    if short and short.grow and slot ~= "inner" then local up = extra * (short.lead or 0); extra = extra - up; oy = oy + up * k end
     local base = { k, ox, oy }
     local home = short and slot ~= "inner" and short.home
     if home then -- the picture as large as fits above the strip
@@ -128,10 +134,14 @@ function M.begin(app, c, Scene, slot, back, page)
             elseif def.paper then c:rect(0, 0, W, H, t.bg)
             else
                 local img = kit.layer(back, k, map, t.style)
-                local x, y = math.floor(ox - 160 * k + 0.5), math.floor(oy - 40 * k + 0.5)
+                local x, y = math.floor(ox - 160 * k + 0.5), math.min(0, math.floor(oy - 40 * k + 0.5))
                 local sx, sy = math.max(0, -x), math.max(0, -y)
                 c:rect(0, 0, W, H, t.bg)
                 c.bb:blitFrom(img, math.max(0, x), math.max(0, y), sx, sy, math.min(W, img:getWidth() - sx), math.min(H, img:getHeight() - sy))
+                if tall then -- the background once more, upside down, so that its pattern goes on
+                    local from = math.max(0, y) + img:getHeight() - sy - 2
+                    for row = from, H - 1 do c.bb:blitFrom(img, math.max(0, x), row, sx, math.max(0, img:getHeight() - 3 - (row - from)), math.min(W, img:getWidth() - sx), 1) end
+                end
                 img:free()
                 if t.wallpaper_fade > 0 then
                     if Theme.lum(t.bg) > 128 then c.bb:lightenRect(0, 0, W, H, t.wallpaper_fade / 100)
@@ -139,7 +149,24 @@ function M.begin(app, c, Scene, slot, back, page)
                 end
             end
             local img = kit.layer(page, k, map, t.style)
-            pmul(c.bb, img, ox - 160 * k, oy - 40 * k)
+            local cut = short and extra > 0 and short.stretch and short.stretch[slot == "inner" and 2 or 1]
+            if cut then -- a plain stretch of the paper once more, so that its foot is where the page ends
+                local band = cut
+                if type(cut) == "table" then cut, band = cut[1], cut[2] end
+                local function px(v) return math.floor(v * k + 0.5) end
+                local at, from, more = px(cut + 40), px(band + 40), px(extra)
+                local x, y = ox - 160 * k, math.floor(oy - 40 * k + 0.5)
+                pmul(c.bb, img, x, y, 0, at)
+                pmul(c.bb, img, x, y + at - from, from, from + more)
+                pmul(c.bb, img, x, y + more, at)
+            else
+                pmul(c.bb, img, ox - 160 * k, oy - 40 * k)
+                if tall then -- its first line up to the edge, its last one down
+                    local y, last = math.floor(oy - 40 * k + 0.5), img:getHeight() - 3
+                    for row = 0, y + 1 do pmul(c.bb, img, ox - 160 * k, row - 2, 2, 3) end
+                    for row = y + last + 1, H - 1 do pmul(c.bb, img, ox - 160 * k, row - last, last, last + 1) end
+                end
+            end
             img:free()
         else require("ms_screen").wallpaper(app, c) end
         a.bb = BB.new(W, H, c.bb:getType())
@@ -377,22 +404,32 @@ end
 -- Tabs, menu arrow, close and battery.
 function M.around(p, app, def, active)
     local tabs = def.tabs
+    if p.short and p.short.grow then p = p:inset(0, p.extra) end
     if p.short and p.short.tabs then
         p = p:inset(0, p.extra)
         tabs = p.short.tabs
-        if def.art and p.short.strip then p:blit("strip", -160, 1280) end
+        if def.art and p.short.strip then p:blit("strip", -160, p.short.strip_at or 1280) end
     end
     tabs(p, Store.TABS, function(x, y, w, h, id) p:zone(x, y, w, h, function() app:go(id) end) end, active)
     if app.embedded then return end
+    local moved = not p.short and p.oy > 1
+    if moved then p = p:inset(0, -p.oy / p.k) end -- on a longer screen these stay at its top
     local m, x, arrow = def.menu_at, def.close_at, Store.get("menu_arrow", true)
-    if not def.art then def.controls(p, arrow)
+    if moved and arrow and Store.theme().style == "dragon" then p:rect(m[1] - 34, m[2] - 34, 68, 68, p:col("card", "#EFD9A8"), 34) end -- its red arrow lay on the parchment
+    if not def.art then def.controls(p, arrow, not app.home)
+    elseif app.home then -- nothing to close
+        if arrow then p:part("chrome", def.chrome[1], def.chrome[2], 0, 0, x[1] - 90 - def.chrome[1], 400) end
     elseif arrow then p:blit("chrome", def.chrome[1], def.chrome[2])
     else local from = x[1] - 80; p:part("chrome", from, def.chrome[2], from - def.chrome[1], 0, 400, 400) end -- only the way out
     if arrow then p:zone(m[1] - 70, m[2] - 60, 140, 120, function() app:showMenu() end) end
-    p:zone(x[1] - 66, x[2] - 66, 132, 132, function() app:onAskClose() end)
+    if not app.home then p:zone(x[1] - 66, x[2] - 66, 132, 132, function() app:onAskClose() end) end
     local ok, battery = pcall(function() return require("device"):getPowerDevice():getCapacity() end)
     if ok and tonumber(battery) then
         local z = def.battery
+        if z.plate then -- where the picture behind it is too busy
+            local w = p:width(battery .. "%", z[3])
+            p:rect(z[1] - 16, z[2] - 37, w + 32, 50, z.plate[2], 25); p:rect(z[1] - 13, z[2] - 34, w + 26, 44, z.plate[1], 22)
+        end
         p:put(battery .. "%", z[1], z[2], z[3], { color = p:col("text", z[4]), align = z[5], edge = z[6], reach = 3 })
     end
 end
@@ -437,6 +474,12 @@ function M.draw(app, c, st, Scene)
         if e then self:zone(x, y, w, h, function() app:openBook(e.book) end, function() app:bookOptions(e.book) end) end
     end
     function P:anotherZone(x, y, w, h) self:zone(x, y, w, h, function() app:another(#st.list) end) end
+    -- a quote in the place of the next read, and the button that turns from one to the other
+    function P:note(o)
+        if o.head then self:put(o.head, o.hx or o.x, o.hy, o.hpx or 40, { title = o.htitle, face = o.hface, bold = o.hbold, color = o.hcolor or o.color, align = o.halign, w = o.hw or o.w }) end
+        self:zone(o.x - 10, o.y - 10, o.w + 20, o.h + 20, Scene.note(self, app, o))
+    end
+    function P:flip(x, y, qx, qy) if st.flip then st.button = { self, st.quote and qx or x, st.quote and qy or y } end end
     -- several suggestions: covers in a row, as tall as there is room for
     function P:covers(x, y, w, h, page_x, page_y, gray)
         local n = #st.list
@@ -451,6 +494,7 @@ function M.draw(app, c, st, Scene)
     end
 
     def.draw(p, st, app)
+    if st.button then Scene.flip(app, c, st.button[1], st, st.button[2], st.button[3], p:col("accent", def.more[3]), def.more[4]) end
 
     -- the clock keeps a clean copy of what's behind it
     if on.clock then

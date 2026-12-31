@@ -12,11 +12,28 @@ local LIGHT = { "increase_frontlight", "decrease_frontlight", "increase_frontlig
 
 function Edge.refresh() UIManager:setDirty("all", "full") end
 
-local function gestures()
+local function screenBelow()
     local RUI, FM = package.loaded["apps/reader/readerui"], package.loaded["apps/filemanager/filemanager"]
     local ui = type(RUI) == "table" and RUI.instance or type(FM) == "table" and FM.instance
-    return ui and ui.gestures
+    return ui or nil
 end
+local function gestures() local ui = screenBelow() return ui and ui.gestures end
+-- KOReader sends what a gesture does to the window on top, and its own screens only listen
+-- when they are that window. Here they are told directly while fn runs.
+function Edge.route(ui, fn)
+    local real, own = UIManager.sendEvent, rawget(UIManager, "sendEvent")
+    local top = UIManager:getTopmostVisibleWidget()
+    UIManager.sendEvent = function(this, event)
+        -- something that opened meanwhile comes first, as usual
+        if ui and this:getTopmostVisibleWidget() == top and ui:handleEvent(event) then return true end
+        return real(this, event)
+    end
+    local ok, res = pcall(fn)
+    UIManager.sendEvent = own
+    if not ok then logger.warn("MoodyShelf: gesture:", res) end
+    return ok, res
+end
+
 -- What the reader chose for this swipe: "refresh", an action list for the light, or nil.
 local function chosen(name)
     local g = gestures()
@@ -43,8 +60,7 @@ function Edge.handle(ges)
     if not side then return false end
     local action = chosen("one_finger_swipe_" .. side .. "_edge_" .. dir)
     if type(action) == "table" then
-        local ok, err = pcall(function() require("dispatcher"):execute(action, { gesture = ges }) end)
-        if not ok then logger.warn("MoodyShelf: edge swipe:", err) end
+        Edge.route(screenBelow(), function() require("dispatcher"):execute(action, { gesture = ges }) end)
         return true
     end
     if action == "refresh" or side == "right" then Edge.refresh() return true end

@@ -86,6 +86,12 @@ function S.receipt.draw(p, st)
         for i = 0, 9 do local s = 1.16; p:blit(i < lit and (st.met and "gold" or "on") or "off", X + 7 + i * 99, 1094, s) end
         p:goalZone(X, 1040, X1 - X, 150)
     end
+    p:flip(X1 - 2, 1404)
+    if st.quote then
+        for x = X, X1 - 20, 28 do p:rect(x, 1204, 16, 3, K); p:rect(x, 1404, 16, 3, K) end
+        for y = 1204, 1390, 28 do p:rect(X, y, 3, 16, K); p:rect(X1 - 3, y, 3, 16, K) end
+        p:note{ head = "YOUR COMPLIMENTARY QUOTE", hx = X + 24, hy = 1250, hpx = 34, hbold = true, x = X + 24, y = 1260, w = X1 - X - 70, h = 136, max = 40, min = 28, small = 28, color = HOT, quiet = GR, lead = 1.1 }
+    end
     if st.on.next_read then
         for x = X, X1 - 20, 28 do p:rect(x, 1204, 16, 3, K); p:rect(x, 1404, 16, 3, K) end
         for y = 1204, 1390, 28 do p:rect(X, y, 3, 16, K); p:rect(X1 - 3, y, 3, 16, K) end
@@ -231,6 +237,8 @@ function S.casefile.draw(p, st)
         if st.praise then p:put(st.praise, 96, st.n > 30 and 1556 or 1534, 58, { face = "note", bold = true, color = HOT, w = 526 }) end
         p:goalZone(70, 1345, 560, 215)
     end
+    p:flip(1160, 1384)
+    if st.quote then p:note{ head = "OVERHEARD", hx = 664, hy = 1390, hpx = 34, htitle = true, hw = 440, hcolor = K, x = 664, y = 1402, w = 510, h = 150, max = 40, min = 28, small = 28, color = HOT, quiet = GR, lead = 1.12 } end
     if st.on.next_read then
         p:put("PERSON OF INTEREST", 664, 1390, 34, { title = true, color = K, w = 500 })
         local e = st.list[1]
@@ -369,6 +377,11 @@ function S.brigand.draw(p, st)
         local w = p:put(e[1], 566, by, 88, { title = true, bold = true, color = K, w = 126 })
         p:put(e[2], 580 + w, by - 34, 35, { color = K, w = 198 - w }); p:put(e[3], 580 + w, by + 2, 35, { color = K, w = 198 - w })
     end
+    p:flip(1198, 1194)
+    if st.quote then
+        p:slice("box", 780, 1186, 424, 366)
+        p:note{ head = "STOLEN WORDS", hx = 992, hy = 1258, hpx = 40, htitle = true, hbold = true, halign = "center", hw = 330, hcolor = K, x = 820, y = 1272, w = 344, h = 252, max = 50, min = 32, face = "alt", align = "center", color = HOT, quiet = GR }
+    end
     if st.on.next_read then
         p:slice("box", 780, 1186, 424, 366)
         local e = st.list[1]
@@ -415,14 +428,14 @@ KIT.brigand = { make = function(p)
 end }
 
 -- ================================================================ inside Simple UI
-local function short(o) o.h, o.below, o.strip, o.page, o.inner = 1404, 1540, true, "spage", "sinner"; return o end
-S.receipt.short = short{ home = { top = 66, bottom = 1594, area = 1300 }, tabs = receiptTabs(1370, 40, 1290, 114, 126, 253, 1322, 70) }
+local function short(o) o.h, o.below, o.strip, o.page, o.inner = 1404, 1756, true, "spage", "sinner"; return o end
+S.receipt.short = short{ stretch = { nil, 420 }, home = { top = 66, bottom = 1594, area = 1300 }, tabs = receiptTabs(1370, 40, 1290, 114, 126, 253, 1322, 70) }
 S.casefile.short = short{ home = { top = 16, bottom = 1574, area = 1298 },
     tabs = function(p, tabs, zone, on)
         p:blit("stab", (on - 1) * 253, 1300)
         row(p, on, tabs, zone, 1372, 40, 1290, 114, { p:col("accent", BLACK), "#333333" }, { first = 126, step = 253, title = true })
     end }
-S.brigand.short = short{ home = { top = 24, bottom = 1576, area = 1300 }, tabs = mapTabs(1373, 48, 1290, 114, 126, 253, 1320, 74) }
+S.brigand.short = short{ stretch = { nil, 420 }, home = { top = 24, bottom = 1576, area = 1300 }, tabs = mapTabs(1373, 48, 1290, 114, 126, 253, 1320, 74) }
 local function two(slip, panel)
     return { pages = {
         { { 270, { "profile", 1, kind = panel } }, { 325, { "genres", 1 }, { "authors", 1 } }, { 300, { "moods", 1 }, { "week", 1 } } },
