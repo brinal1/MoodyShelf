@@ -5,6 +5,7 @@
 - New: mix decorations from any theme. Hold a decoration on your shelf to swap it for another, trade places or keep the spot empty. To add more to a theme: Tools > MoodyShelf > Bookshelf > Decorations > Add from other themes.
 - New: two arrows next to the house in KOReader's file browser. One opens all your folders as a tree, the other goes up one folder.
 - Fixed: covers of newly added books could stay missing, even after a scan. KOReader stops a scan that takes long or when you open a book, and after three stops it gave up on that book. MoodyShelf now reads a few books at a time and picks up where it stopped.
+- Fixed: books by the same author whose titles start the same, like "Saga: Book 1" and "Saga: Book 2", were taken for one book. Only one of them showed on the shelf and in search, and opening another didn't change your current read. Thank you, lyn, for finding it!
 - New: if an EPUB has a cover that its details don't mention, MoodyShelf looks for it inside the book. To look again yourself: Tools > MoodyShelf > Library > Find missing covers.
 
 ## 0.9.6
