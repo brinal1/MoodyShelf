@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.7
+- New: night mode only for your books. MoodyShelf's pages and pop-ups stay light while your book is dark: Tools > MoodyShelf > Theme > Night mode is for > Only my books. Thank you, Ambitious-Scale8980, for the idea!
+- New: mix decorations from any theme. Hold a decoration on your shelf to swap it for another, trade places or keep the spot empty. To add more to a theme: Tools > MoodyShelf > Bookshelf > Decorations > Add from other themes.
+- New: two arrows next to the house in KOReader's file browser. One opens all your folders as a tree, the other goes up one folder.
+- Fixed: covers of newly added books could stay missing, even after a scan. KOReader stops a scan that takes long or when you open a book, and after three stops it gave up on that book. MoodyShelf now reads a few books at a time and picks up where it stopped.
+- New: if an EPUB has a cover that its details don't mention, MoodyShelf looks for it inside the book. To look again yourself: Tools > MoodyShelf > Library > Find missing covers.
+
 ## 0.9.6
 - Four new themes, on all five tabs: The Wizard's Tower, Knit & Crochet, Slow Jams and Black Lace. That makes fifteen.
 - Slow Jams is a 90s bedroom with the radio on. The tape winds as you read, the station changes with the time of day, and you can write your own names on the cassettes: Tools > MoodyShelf > Theme > Write your own labels.
