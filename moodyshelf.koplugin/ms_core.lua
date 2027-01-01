@@ -38,6 +38,35 @@ function Core.makeKey(title, author)
     return Core.norm(t) .. "|" .. Core.norm(a):gsub(" ", "")
 end
 
+-- makeKey leaves out what comes after a colon or in brackets, so "Saga: Book 1" and "Saga: Book 2" get the
+-- same key. These tell such books apart: each one's full title, and its number (nil when it has none).
+function Core.fullTitle(title)
+    return (Core.norm(title):gsub(" a novel$", ""))
+end
+local NUMBER = { one = 1, two = 2, three = 3, four = 4, five = 5, six = 6, seven = 7, eight = 8, nine = 9, ten = 10, eleven = 11, twelve = 12,
+    i = 1, ii = 2, iii = 3, iv = 4, v = 5, vi = 6, vii = 7, viii = 8, ix = 9, x = 10 }
+local COUNTED = { book = true, volume = true, vol = true, part = true, episode = true, season = true, issue = true, no = true }
+function Core.volumeOf(title)
+    title = title or ""
+    local extra = title:match("%b()%s*$") or title:match(":%s+(.*)$")
+    if not extra then return end
+    local before
+    for w in Core.norm(extra):gmatch("%S+") do
+        if before and COUNTED[before] and (tonumber(w) or NUMBER[w]) then return tonumber(w) or NUMBER[w] end
+        before = w
+    end
+    return tonumber(extra:match("#%s*(%d+%.?%d*)") or extra:match("(%d+%.?%d*)%s*%)?%s*$"))
+end
+-- "01" in "Saga 01.epub". Not a year, an ISBN, or the "(1)" of a second download.
+function Core.numberInName(name)
+    local stem = name:gsub(".*/", ""):gsub("%.%w+$", ""):gsub("%.kepub$", ""):gsub("%s*%(%d+%)$", "")
+    local found
+    for n in stem:gmatch("%d+") do if #n <= 3 then found = tonumber(n) end end
+    return found
+end
+function Core.longKey(short, id) return short .. "|" .. id end
+function Core.shortOf(key) return key:match("^([^|]*|[^|]*)") or key end
+
 -- ---------------------------------------------------------------- series
 -- "Name #2", "Name, Book 2", "Name Vol. 2" -> name, 2. Nothing when there is no number.
 function Core.splitSeries(s)

@@ -195,6 +195,90 @@ local function applyChoices(b)
     else b.fav = b.status == "finished" and b.rating ~= nil and b.rating >= min end
 end
 
+-- ---- books with the same short key
+-- One of them keeps the short key, and with it everything that was saved under it; the others get a longer one.
+-- owners: { [short key] = { id, title } of the one that has it }
+local function owners() return Store.books:readSetting("owners", {}) end
+local function setOwner(short, id, title)
+    local all = owners()
+    if all[short] and all[short][1] == id then return end
+    all[short] = { id, title }
+    Store.books:saveSetting("owners", all)
+    Store.books:flush()
+end
+local function idOf(title, n) return Core.fullTitle(title) .. "#" .. (n and tostring(n) or "") end
+local function sameId(a, b)
+    local t, n = a:match("^(.*)#(.-)$")
+    local u, m = b:match("^(.*)#(.-)$")
+    return t == u and (n == m or n == "" or m == "")
+end
+local function otherVolume(a, b) -- titles
+    local x, y = Core.volumeOf(a), Core.volumeOf(b)
+    return x ~= nil and y ~= nil and x ~= y
+end
+local function hasNotes(key) return next(Store.book(key)) ~= nil end
+-- list: { short, id, title, opened } of every file, in order. Sets key.
+local function giveKeys(list)
+    local groups, order = {}, {}
+    for _, e in ipairs(list) do
+        local g = groups[e.short]
+        if not g then g = {}; groups[e.short] = g; order[#order + 1] = e.short end
+        local k
+        for _, x in ipairs(g) do if sameId(x.id, e.id) then k = x break end end
+        if not k then k = { id = e.id, title = e.title }; g[#g + 1] = k
+        elseif k.id:sub(-1) == "#" then k.id = e.id end
+        k.opened = k.opened or e.opened
+        k[#k + 1] = e
+    end
+    for _, short in ipairs(order) do
+        local g, own, first = groups[short], owners()[short], nil
+        if own then for _, k in ipairs(g) do if sameId(k.id, own[1]) then first = k break end end end
+        if not first then
+            -- the one that was shown so far: opened before, else the first. Not when it belongs to a volume that isn't here now.
+            local function free(k) return not hasNotes(Core.longKey(short, k.id)) and not (own and otherVolume(own[2], k.title)) end
+            for _, k in ipairs(g) do if k.opened and free(k) then first = k break end end
+            if not first then for _, k in ipairs(g) do if free(k) then first = k break end end end
+        end
+        if first and (#g > 1 or own or hasNotes(short)) then setOwner(short, first.id, first.title) end
+        for _, k in ipairs(g) do
+            local key = k == first and short or Core.longKey(short, k.id)
+            for _, e in ipairs(k) do e.key, e.id = key, k.id end
+        end
+    end
+end
+-- The key of a book known by its title only, and the book itself when it is among them.
+local function keyOf(by_key, by_short, short, id, title)
+    for _, b in ipairs(by_short[short] or {}) do if b.id and sameId(b.id, id) then return b.key, b end end
+    local long = Core.longKey(short, id)
+    if by_key[long] or hasNotes(long) then return long, by_key[long] end
+    local b = by_key[short]
+    if b then
+        if not otherVolume(b.title, title) then return short, b end
+        if b.id and not owners()[short] then setOwner(short, b.id, b.title) end
+        return long
+    end
+    local own = owners()[short]
+    if own and not sameId(own[1], id) and #(by_short[short] or {}) > 0 then return long end
+    return short
+end
+function Data.statKey(st)
+    local _, n = Core.splitSeries(st.series)
+    return Core.longKey(Core.makeKey(st.title, st.authors), idOf(st.title, tonumber(n)))
+end
+-- The key a book gets when its details change.
+function Data.keyFor(b, title, author, n)
+    local short = Core.makeKey(title, author)
+    local id = idOf(title, tonumber(n) or b.file and Core.numberInName(b.file) or nil)
+    local taken = b.key ~= Core.shortOf(b.key) -- it has a long one now
+    if short ~= Core.shortOf(b.key) then
+        taken = false
+        for _, x in ipairs(Data.books or {}) do if x ~= b and x.key == short then taken = true end end
+    end
+    if taken then return Core.longKey(short, id) end
+    setOwner(short, id, title)
+    return short
+end
+
 -- ---- everything
 function Data.load()
     local now = os.time()
@@ -208,7 +292,15 @@ function Data.load()
     local by_key, books, used = {}, {}, {}
     local pending, bare = {}, {}
 
-    for _, file in ipairs(Data.listFiles()) do
+    local by_short = {}
+    local function keep(b)
+        by_key[b.key] = b
+        local short = Core.shortOf(b.key)
+        by_short[short] = by_short[short] or {}
+        table.insert(by_short[short], b)
+    end
+    local here = {}
+    for i, file in ipairs(Data.listFiles()) do
         local props, sidecar = readProps(file)
         if not props.cached then pending[#pending + 1] = file elseif props.bare then bare[#bare + 1] = file end
         local title, author = props.title, props.authors
@@ -216,9 +308,15 @@ function Data.load()
             local t, a = titleFromFile(file)
             title, author = t, (author and author ~= "") and author or a
         end
-        local b = { file = file, title = title, author = author or "", tags = props.keywords, description = props.description,
+        here[i] = { file = file, props = props, sidecar = sidecar, title = title, author = author or "", opened = sidecar ~= nil,
+            short = Core.makeKey(title, author or ""), id = idOf(title, tonumber(props.series_index) or Core.numberInName(file)) }
+    end
+    giveKeys(here)
+    for _, e in ipairs(here) do
+        local file, props, sidecar = e.file, e.props, e.sidecar
+        local b = { file = file, title = e.title, author = e.author, tags = props.keywords, description = props.description, id = e.id,
             pages = tonumber(props.pages), source = "device", status = "unread", time = 0, pages_read = 0 }
-        b.key = Core.makeKey(b.title, b.author)
+        b.key = e.key
         b.authors = Core.splitAuthors(b.author)
         setSeries(b, props.series, props.series_index)
         local st
@@ -258,10 +356,11 @@ function Data.load()
         if tbr_coll[file] then b.tbr = true end
         local old = by_key[b.key]
         if not old then
-            by_key[b.key] = b; books[#books + 1] = b
-        elseif old.status == "unread" and b.status ~= "unread" then -- same book twice: keep the one being read
+            keep(b); books[#books + 1] = b
+        elseif b.status ~= "unread" and (old.status == "unread" or (b.last or 0) > (old.last or 0)) then -- same book twice: keep the one being read
             b.tbr = b.tbr or old.tbr
             for i, x in ipairs(books) do if x == old then books[i] = b end end
+            for i, x in ipairs(by_short[e.short]) do if x == old then by_short[e.short][i] = b end end
             by_key[b.key] = b
         end
     end
@@ -269,10 +368,11 @@ function Data.load()
     -- Read in KOReader, but the file has since been deleted (or was read under other metadata).
     for _, st in ipairs(stats.list) do
         if not used[st.id] and (st.time > 0 or st.read > 0) then
-            local key = Core.makeKey(st.title, st.authors)
+            local _, n = Core.splitSeries(st.series)
+            local id = idOf(st.title, tonumber(n))
+            local key, b = keyOf(by_key, by_short, Core.makeKey(st.title, st.authors), id, st.title or "")
             local gone = removed[key]
             if not (gone and st.last <= gone.at) then
-                local b = by_key[key]
                 if b then
                     b.time = (b.time or 0) + st.time
                     b.pages_read = (b.pages_read or 0) + st.read
@@ -282,11 +382,11 @@ function Data.load()
                     if b.status == "unread" then b.status = "reading" end
                 else
                     local done = st.pages > 0 and st.read >= 0.9 * st.pages
-                    b = { key = key, title = st.title or "?", author = st.authors or "", authors = Core.splitAuthors(st.authors), source = "stats",
+                    b = { key = key, id = id, title = st.title or "?", author = st.authors or "", authors = Core.splitAuthors(st.authors), source = "stats",
                         status = done and "finished" or "reading", finished_on = done and os.date("%Y-%m-%d", st.last) or nil,
                         time = st.time, pages_read = st.read, pages = st.pages, last = st.last, stat_ids = { st.id }, gone_file = true }
                     setSeries(b, st.series)
-                    by_key[key] = b; books[#books + 1] = b
+                    keep(b); books[#books + 1] = b
                 end
             end
         end
@@ -295,6 +395,7 @@ function Data.load()
     if Store.get("use_imports", true) then
         for key, i in pairs(Store.imports:readSetting("books", {})) do
             local b = by_key[key]
+            if key == Core.shortOf(key) then key, b = keyOf(by_key, by_short, key, idOf(i.title or ""), i.title or "") end
             if b then
                 if b.status ~= "finished" and i.status == "finished" then b.status = "finished"; b.finished_on = i.finished_on end
                 if b.status == "unread" and i.status == "dnf" then b.status = "dnf" end
@@ -309,7 +410,8 @@ function Data.load()
             else
                 b = { key = key, imported = true, time = 0, pages_read = 0, authors = Core.splitAuthors(i.author) }
                 for k, v in pairs(i) do b[k] = v end
-                by_key[key] = b; books[#books + 1] = b
+                b.key = key
+                keep(b); books[#books + 1] = b
             end
         end
     end
@@ -685,7 +787,14 @@ function Data.byFile(file)
     if not title or title == "" then title = titleFromFile(file) end
     local b = { file = file, title = title, author = author or "", tags = props.keywords, description = props.description, pages = tonumber(props.pages),
         source = "device", status = "reading", time = 0, pages_read = 0 }
-    b.key = Core.makeKey(b.title, b.author)
+    local by_key, by_short = {}, {}
+    for _, x in ipairs(Data.books) do
+        local short = Core.shortOf(x.key)
+        by_key[x.key] = x
+        by_short[short] = by_short[short] or {}
+        table.insert(by_short[short], x)
+    end
+    b.key = keyOf(by_key, by_short, Core.makeKey(b.title, b.author), idOf(b.title, tonumber(props.series_index) or Core.numberInName(file)), b.title)
     for _, x in ipairs(Data.books) do if x.key == b.key then b.time, b.pages_read, b.stat_ids, b.finished_on = x.time, x.pages_read, x.stat_ids, x.finished_on end end
     b.authors = Core.splitAuthors(b.author)
     setSeries(b, props.series, props.series_index)

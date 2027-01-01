@@ -131,7 +131,7 @@ function Files.edit(b, props)
     changed(b)
     UIManager:broadcastEvent(Event:new("BookMetadataChanged"))
     local title, author = custom.title or own.title, custom.authors or own.authors
-    if title and title ~= "" then Files.rekey(b.key, Core.makeKey(title, author or b.author or "")) end
+    if title and title ~= "" then Files.rekey(b.key, Data.keyFor(b, title, author or b.author or "", custom.series_index or own.series_index)) end
     return true
 end
 
@@ -176,7 +176,7 @@ function Files.refresh(b, done)
             ds:flush()
         end
         changed(b)
-        if not keep and info.title and info.title ~= "" then Files.rekey(old, Core.makeKey(info.title, info.authors or "")) end
+        if not keep and info.title and info.title ~= "" then Files.rekey(old, Data.keyFor(b, info.title, info.authors or "", info.series_index)) end
         if info.has_cover then return done(true) end
         local Covers = require("ms_covers") -- perhaps it has one that its details don't mention
         Covers.allow(b.file)
@@ -259,7 +259,10 @@ function Files.delete(b)
     if not FM.deleteFile(FM, file, true) then return false, "The book could not be deleted." end
     local key
     for _, st in ipairs(Data.stats and Data.stats.list or {}) do
-        if b.stat_ids and st.id == b.stat_ids[1] then key = Core.makeKey(st.title, st.authors) end
+        if b.stat_ids and st.id == b.stat_ids[1] then
+            key = Core.makeKey(st.title, st.authors)
+            if b.key ~= Core.shortOf(b.key) then key = Data.statKey(st) end
+        end
     end
     if not key and done and not b.imported then -- not in KOReader's statistics: note it down
         local im = Store.imports:readSetting("books", {})
