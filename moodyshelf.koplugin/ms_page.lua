@@ -11,6 +11,7 @@ local UIManager = require("ui/uimanager")
 local Screen = Device.screen
 
 local Canvas = require("ms_canvas")
+local Night = require("ms_night")
 local Shelf = require("ms_shelf")
 local Store = require("ms_store")
 local Refresh = require("ms_store").Refresh
@@ -53,6 +54,7 @@ function Page:drop() if self.cache then self.cache:free(); self.cache = nil end 
 function Page:paintTo(bb, x, y)
     if not self.cache then self:render(bb:getType()) end
     bb:blitFrom(self.cache, x, y, 0, 0, self.dimen.w, self.dimen.h)
+    Night.after(bb, self.dimen, x, y)
 end
 -- A setting may have changed the look or the words of the pages underneath: they draw themselves anew.
 function Page:others()

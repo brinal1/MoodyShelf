@@ -12,6 +12,7 @@ local logger = require("logger")
 local Screen = Device.screen
 
 local Canvas = require("ms_canvas")
+local Night = require("ms_night")
 local Store = require("ms_store")
 local Refresh = require("ms_store").Refresh
 local Theme = require("ms_theme")
@@ -311,6 +312,7 @@ function Popup:paintTo(bb)
     if not self.cache then self:render(bb) end
     bb:blitFrom(self.cache, self.dimen.x, self.dimen.y, 0, 0, self.dimen.w, self.dimen.h)
 end
+Night.wrap(Popup)
 function Popup:update()
     self:drop()
     UIManager:setDirty(self, function() return Refresh.touch(), self.dimen, true end)
@@ -461,6 +463,7 @@ function Toast:paintTo(bb)
     local _, th = c:measure(self.text, 15)
     c:text(self.text, d.x + S(10), d.y + (d.h - th) / 2, { size = 15, align = "center", w = d.w - S(20), color = t.text })
 end
+Night.wrap(Toast)
 function Toast:onShow()
     UIManager:setDirty(self, function() return Refresh.touch(), self.dimen, true end)
     UIManager:scheduleIn(2.5, self.leave)

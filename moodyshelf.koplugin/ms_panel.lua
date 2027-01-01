@@ -142,7 +142,13 @@ function Panel:item(id)
             self:update()
             UIManager:scheduleIn(0.6, function() if self.open then self:update() end end) -- some lights fade
         end }
-    elseif id == "night" then return { text = "Night mode", on = G_reader_settings:isTrue("night_mode"), tap = function() self:send("ToggleNightMode"); self:update() end }
+    elseif id == "night" then return { text = "Night mode", on = G_reader_settings:isTrue("night_mode"), tap = function()
+            self:send("ToggleNightMode"); self:update()
+            -- these pages stay as they are: say that something happened
+            if not self.in_book and require("ms_night").wanted() then
+                Popup.note(G_reader_settings:isTrue("night_mode") and "Night mode is on for your books" or "Night mode is off")
+            end
+        end }
     elseif id == "refresh" then return { text = "Refresh", tap = function() self:onClose(); UIManager:setDirty("all", "full") end }
     elseif id == "sleep" then return { text = "Sleep", tap = function() self:onClose(); self:send("RequestSuspend") end }
     elseif id == "power" then return { text = "Power", tap = function() self:onClose(); self:power() end }
@@ -465,9 +471,15 @@ function Panel:paintTo(bb)
         self.behind:blitFrom(bb, 0, 0, 0, body, self.dimen.w, self.edge)
     end
     bb:blitFrom(self.cache, 0, 0, 0, 0, self.dimen.w, body)
-    bb:blitFrom(self.behind, 0, body, 0, 0, self.dimen.w, self.edge)
-    Art.draw(Canvas.new(bb, self.theme), Store.theme().style, "p_edge", 0, body, self.dimen.w, self.edge)
+    -- put together on a sheet of its own: see-through edges drawn on a screen that is turned around get a dark line
+    local sheet = BB.new(self.dimen.w, self.edge, bb:getType())
+    sheet:blitFrom(self.behind, 0, 0, 0, 0, self.dimen.w, self.edge)
+    Art.draw(Canvas.new(sheet, self.theme), Store.theme().style, "p_edge", 0, 0, self.dimen.w, self.edge)
+    bb:blitFrom(sheet, 0, body, 0, 0, self.dimen.w, self.edge)
+    sheet:free()
 end
+
+require("ms_night").wrap(Panel)
 
 -- ---------------------------------------------------------------- input
 function Panel:bar(ges)

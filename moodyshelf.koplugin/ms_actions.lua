@@ -14,6 +14,7 @@ local A = {}
 
 local Page = require("ms_page")
 local Popup = require("ms_popup")
+local Covers = require("ms_covers")
 
 local info, toast, choose = Popup.info, Popup.note, Popup.choose
 
@@ -641,41 +642,74 @@ local function addManual(app)
     d:onShowKeyboard()
 end
 
+-- Shows what was read, once nothing of ours lies on top of the page.
+local function showNew(tries)
+    Data.dirty = true
+    local Dash = require("ms_screen")
+    local open = Dash.instance or require("ms_home").active()
+    if not open then return end
+    local top = UIManager:getTopmostVisibleWidget()
+    if Dash.instance and top ~= open or not Dash.instance and #UIManager._window_stack > 2 then
+        if (tries or 0) < 200 then UIManager:scheduleIn(3, function() showNew((tries or 0) + 1) end) end
+        return
+    end
+    open:reload()
+    if open ~= Dash.instance then open:refresh() end
+end
+local NEED = "Turn on KOReader's \"Cover browser\" plugin first (Tools > More tools > Plugin management), then restart. MoodyShelf uses it to read covers, genres and blurbs of books you haven't opened."
+local function scan(files, words)
+    if Covers.busy() then return info("A scan is already running.") end
+    local started = Covers.run(files, function(ok)
+        showNew()
+        if not ok then return end -- a book was opened: the rest is read the next time
+        Store.set("scan_done", true)
+        local n = #Data.coverless()
+        toast(n > 0 and "Scan finished. " .. n .. (n == 1 and " book has" or " books have") .. " no cover inside" or "Library scan finished")
+    end)
+    if not started then return info("The scan could not start. Please try again.") end
+    info(words)
+end
+local function reading(n) return "Reading " .. n .. (n == 1 and " book" or " books") .. ". This can take a while for a big library. You can keep using MoodyShelf, but please keep your device awake.\n\nIf you open a book, the rest is read when you come back." end
+
 -- KOReader's Cover Browser reads tags and covers from unopened books in the background.
 function A.scan(app)
-    local bim = Data.bookInfoManager()
-    if not bim then return info("Turn on KOReader's \"Cover browser\" plugin first (Tools > More tools > Plugin management), then restart. MoodyShelf uses it to read covers, genres and blurbs of books you haven't opened.") end
-    local files = {}
-    for _, f in ipairs(Data.pending) do files[#files + 1] = { filepath = f, cover_specs = { max_cover_w = math.floor(Screen:getWidth() / 3), max_cover_h = math.floor(Screen:getHeight() / 3) } } end
-    if #files == 0 then return info("All of your books have been scanned.") end
-    if bim:isExtractingInBackground() then return info("A scan is already running.") end
-    if not bim:extractInBackground(files) then return info("The scan could not start. Please try again.") end
-    info("Reading details from " .. #files .. " books. This can take a while for a big library. You can keep using MoodyShelf, but please keep your device awake.")
-    local function check()
-        if bim:isExtractingInBackground() then return UIManager:scheduleIn(5, check) end
-        Data.dirty = true
-        local Dash = require("ms_screen")
-        local open = Dash.instance or require("ms_home").active()
-        if open then open:reload(); toast("Library scan finished") end
+    if not Data.bookInfoManager() then return info(NEED) end
+    if #Data.pending == 0 then
+        if #Data.coverless() > 0 then return A.findCovers(app) end
+        return info("All of your books have been scanned.")
     end
-    UIManager:scheduleIn(5, check)
+    scan(Data.pending, reading(#Data.pending))
+end
+-- Once more for the books that show no cover.
+function A.findCovers()
+    if not Data.bookInfoManager() then return info(NEED) end
+    if Covers.busy() then return info("A scan is already running.") end
+    Data.ensure()
+    local files = Data.coverless()
+    for _, f in ipairs(Data.pending) do files[#files + 1] = f end
+    if #files == 0 then return info("Every book on your device has its cover.") end
+    Popup.ask({ text = #files .. (#files == 1 and " book has" or " books have") .. " no cover yet.\n\nRead " .. (#files == 1 and "it" or "them") .. " again and look inside the files?\n\nIf a book has no picture in it at all, long-press it and choose Cover to pick your own.", ok_text = "Look again", ok_callback = function()
+        Covers.forget(files)
+        scan(files, reading(#files))
+    end })
 end
 
--- A few new books: read them without asking, once the library was scanned before.
-function A.scanQuietly(app)
-    local bim = Data.bookInfoManager()
-    if not bim or not Store.get("scan_offered") or #(Data.pending or {}) == 0 or #Data.pending > 40 or bim:isExtractingInBackground() then return end
-    local files = {}
-    for _, f in ipairs(Data.pending) do files[#files + 1] = { filepath = f, cover_specs = { max_cover_w = math.floor(Screen:getWidth() / 3), max_cover_h = math.floor(Screen:getHeight() / 3) } } end
-    if not bim:extractInBackground(files) then return end
-    local function check()
-        if bim:isExtractingInBackground() then return UIManager:scheduleIn(4, check) end
-        local Dash = require("ms_screen")
-        local open = Dash.instance or require("ms_home").active()
-        Data.dirty = true
-        if open and #UIManager._window_stack <= 2 then open:reload() end
+-- New books: read them without asking, once the library was scanned before.
+function A.scanQuietly()
+    if not Data.bookInfoManager() or not Store.get("scan_offered") or Covers.busy() or not Data.pending then return end
+    local n = #Data.pending
+    if n == 0 then
+        if not Store.get("scan_done") then Store.set("scan_done", true) end
+        -- read, but without a cover: maybe it is in there after all
+        return Covers.look(Data.bare or {}, function(found) if found > 0 then showNew() end end)
     end
-    UIManager:scheduleIn(4, check)
+    if n > 40 and not Store.get("scan_done") then return end
+    Covers.run(Data.pending, function() showNew() end)
+end
+-- Books in a folder outside the library. done() when there is something new to show.
+function A.readThese(files, done)
+    if not Data.bookInfoManager() or Covers.busy() or #files == 0 then return end
+    Covers.run(files, function() done() end)
 end
 
 -- ---------------------------------------------------------------- the panel's buttons
@@ -770,6 +804,9 @@ local function sections(app)
                 if not Store.get("menu_arrow", true) then toast("Swipe down from the top to open it") end end },
             { text = "Clean the screen (ghosting)", mandatory = ({ always = "Every time", some = "Now and then", off = "Never" })[require("ms_store").Refresh.setting()], callback = function()
                 choose("Clean the screen when it changes", { { "always", "Every time: cleanest, with a flash" }, { "some", "Now and then: fewer flashes" }, { "off", "Never: quickest, but it ghosts" } }, require("ms_store").Refresh.setting(), function(v) Store.set("ghosting", v); app:refresh(); update() end) end },
+            { text = "Night mode is for", mandatory = Store.get("night_books_only", false) and "Only my books" or "Everything", callback = function()
+                choose("Night mode is for", { { false, "Everything" }, { true, "Only my books: MoodyShelf stays light" } }, Store.get("night_books_only", false), function(v)
+                    Store.set("night_books_only", v); update(); UIManager:setDirty("all", "full") end) end },
             { text = "Color KOReader's menu to match", mandatory = yes("menu_match", true), callback = function() Store.set("menu_match", not Store.get("menu_match", true)); update(); UIManager:setDirty("all", "ui") end },
             { text = "Fonts, wallpaper, symbols and widget look", callback = function() look(app) end },
         }
@@ -973,6 +1010,8 @@ local function sections(app)
                 { text = "Use KOReader's gestures on MoodyShelf", mandatory = yes("own_gestures", true), callback = function() Store.set("own_gestures", not Store.get("own_gestures", true)); update() end },
                 { text = "Open the panel now", callback = function() UI.panel(app.ui) end },
                 { text = "Folders", callback = function() Data.ensure(); A.folders(app) end },
+                { text = "Arrows in KOReader's file browser", mandatory = yes("browse_buttons", true), callback = function()
+                    Store.set("browse_buttons", not Store.get("browse_buttons", true)); update(); toast("You'll see it after a restart") end },
                 { text = "Collections", callback = function() Data.ensure(); A.collections(app) end },
                 { text = "Get books", callback = function() A.getBooks(app) end },
             }) do items[#items + 1] = it end
@@ -1025,6 +1064,7 @@ local function sections(app)
         end },
         { text = "Library", icon = "library", items = function(update) return {
             { text = "Scan for genres and covers", mandatory = Data.pending and #Data.pending > 0 and #Data.pending .. " new" or nil, callback = function() Data.ensure(); A.scan(app) end },
+            { text = "Find missing covers", mandatory = Data.books and #Data.coverless() > 0 and tostring(#Data.coverless()) or nil, callback = function() A.findCovers(app) end },
             { text = "Library folder", mandatory = base(Data.libraryDir()), callback = function()
                 A.pickPath{ title = "Library folder", library = true, app = app, path = Data.libraryDir(), cb = function(p) Store.set("library_dir", p); app:reload(); update() end } end },
             { text = "Swipe the right edge to refresh in menus", mandatory = yes("edge_swipe", true), callback = function() Store.set("edge_swipe", not Store.get("edge_swipe", true)); update() end },

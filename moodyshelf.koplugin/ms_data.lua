@@ -1,5 +1,6 @@
 --[[ Collects books from the device, KOReader statistics and imported history. ]]
 local Core = require("ms_core")
+local Covers = require("ms_covers")
 local Store = require("ms_store")
 local DataStorage = require("datastorage")
 local DocSettings = require("docsettings")
@@ -117,7 +118,7 @@ end
 local function readProps(file)
     local sidecar_file = DocSettings:findSidecarFile(file)
     local custom = DocSettings:findCustomMetadataFile(file)
-    local id = stamp(sidecar_file) .. "|" .. stamp(custom)
+    local id = stamp(sidecar_file) .. "|" .. stamp(custom) .. "|" .. (lfs.attributes(file, "size") or 0)
     if seen[file] and seen[file].id == id then return seen[file].props, seen[file].sidecar end
     local props, sidecar = {}, nil
     if sidecar_file then
@@ -135,7 +136,8 @@ local function readProps(file)
             end
             if not props.series or props.series == "" then props.series, props.series_index = info.series, info.series_index end
             props.pages = info.pages
-            props.cached = true
+            props.cached = not Covers.unread(file, info)
+            props.bare = not info.has_cover -- no cover that KOReader could find
         end
     end
     if custom then
@@ -152,6 +154,8 @@ local function titleFromFile(file)
     local t, a = name:match("^(.-) %- ([^%-]+)$")
     return t or name, a
 end
+
+function Data.isUnread(file) return not readProps(file).cached end
 
 -- Title and author of any file, as far as they are known without opening it.
 function Data.quickLook(file)
@@ -202,11 +206,11 @@ function Data.load()
     for _, h in ipairs(ReadHistory.hist or {}) do hist[h.file] = h.time end
     local removed = Store.books:readSetting("removed", {})
     local by_key, books, used = {}, {}, {}
-    local pending = {}
+    local pending, bare = {}, {}
 
     for _, file in ipairs(Data.listFiles()) do
         local props, sidecar = readProps(file)
-        if not props.cached then pending[#pending + 1] = file end
+        if not props.cached then pending[#pending + 1] = file elseif props.bare then bare[#bare + 1] = file end
         local title, author = props.title, props.authors
         if not title or title == "" then
             local t, a = titleFromFile(file)
@@ -314,7 +318,7 @@ function Data.load()
         applyChoices(b)
         if b.status == "finished" or b.status == "dnf" then b.tbr = nil end
     end
-    Data.books, Data.stats, Data.pending = books, stats, pending
+    Data.books, Data.stats, Data.pending, Data.bare = books, stats, pending, bare
     -- date -> books read that day: finished ones first, then the longest read
     local by_id, day_books = {}, {}
     for _, b in ipairs(books) do for _, id in ipairs(b.stat_ids or {}) do by_id[id] = b end end
@@ -696,20 +700,31 @@ function Data.byFile(file)
 end
 
 -- ---- covers
+-- The cover, or nil and whether it may still come (the book wasn't read yet, or is being read now).
 function Data.cover(b, w, h)
     if not b.file then return nil end
     local RenderImage = require("ui/renderimage")
+    local later = false
     local ok, bb = pcall(function()
         local custom = DocSettings:findCustomCoverFile(b.file)
-        if custom then return RenderImage:renderImageFile(custom, false, w, h) end
+        local own = custom and RenderImage:renderImageFile(custom, false, w, h)
+        if own then return own end
         local bim = bookInfoManager()
         local info = bim and bim:getBookInfo(b.file, true)
-        if info and info.cover_bb then
-            if info.ignore_cover then info.cover_bb:free(); return nil end
-            return RenderImage:scaleBlitBuffer(info.cover_bb, w, h, true)
-        end
+        if info and info.ignore_cover then if info.cover_bb then info.cover_bb:free() end return nil end
+        if info and info.cover_bb then return RenderImage:scaleBlitBuffer(info.cover_bb, w, h, true) end
+        local found = Covers.found(b.file)
+        if found then return RenderImage:renderImageFile(found, false, w, h) end
+        later = bim ~= nil and Covers.unread(b.file, info)
     end)
-    return ok and bb or nil
+    if not ok then logger.warn("MoodyShelf: cover:", b.file, bb) return nil, true end
+    return bb, later
+end
+-- Books on this device without any cover to show.
+function Data.coverless()
+    local out = {}
+    for _, f in ipairs(Data.ensure().bare or {}) do if not Covers.found(f) and not DocSettings:findCustomCoverFile(f) then out[#out + 1] = f end end
+    return out
 end
 
 return Data

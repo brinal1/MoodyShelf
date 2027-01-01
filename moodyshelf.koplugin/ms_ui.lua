@@ -84,13 +84,17 @@ function UI.splash()
     local w, h = Screen:getWidth(), Screen:getHeight()
     local splash = require("ui/widget/widget"):new{ name = "moodyshelf_splash", covers_fullscreen = true, dimen = Geom:new{ x = 0, y = 0, w = w, h = h } }
     function splash:getSize() return self.dimen end
-    function splash:paintTo(bb)
+    local function draw(_, bb)
         local t = Store.theme()
         local c = Canvas.new(bb, t)
         c:rect(0, 0, w, h, t.bg)
         local ink = require("ms_theme").on(t.bg)
         c:emblem(w / 2, h * 0.42, Canvas.S(34), { mascot = true, detail = t.bg })
         c:text(words, 0, h * 0.5, { size = 20, title = true, align = "center", w = w, color = ink })
+    end
+    function splash:paintTo(bb) -- a book may still be closing underneath, but this page is ours
+        draw(self, bb)
+        if Device.screen.night_mode and require("ms_night").wanted() then bb:invertRect(0, 0, w, h) end
     end
     waiting = splash
     UIManager:show(splash, again and "ui" or "full") -- the second time it only comes back on top
@@ -163,6 +167,54 @@ function UI.files()
         Popup.info("This is KOReader's own file browser. Tap the house at the top left to come back to MoodyShelf.")
     end
 end
+-- Two arrows next to the house in KOReader's file browser: down opens all folders as a tree, up goes up one folder.
+function UI.dressBrowser(fm)
+    local bar = fm.title_bar
+    if UI.simpleUI() or not Store.get("browse_buttons", true) or not bar or bar.moody_browse or not bar.left_button or not fm.file_chooser then return end
+    local IconButton = require("ui/widget/iconbutton")
+    local house = bar.left_button
+    local size, pad = house.width, house.padding
+    local gap = Device.screen:scaleBySize(12)
+    house.padding_right = math.floor(gap / 2) -- its taps reached across the next two
+    house:update()
+    local function go(path) fm.file_chooser:changeToPath(path) end
+    local function add(n, icon, tap, words, turned)
+        local b = IconButton:new{ icon = icon, icon_rotation_angle = turned or 0, width = size, height = size, padding = pad, padding_left = math.ceil(gap / 2), padding_right = math.floor(gap / 2), padding_bottom = house.padding_bottom,
+            overlap_offset = { pad + n * (size + gap) - math.ceil(gap / 2), 0 }, show_parent = bar.show_parent, callback = tap, hold_callback = function() Popup.note(words) end }
+        table.insert(bar, b)
+        return b
+    end
+    bar.moody_browse = {
+        add(2, "move.up", function()
+            local chooser = fm.file_chooser
+            if chooser.path == "/" then return Popup.note("This is the top folder") end
+            if G_reader_settings:isTrue("lock_home_folder") and chooser.path == G_reader_settings:readSetting("home_dir") then
+                return Popup.note("Your home folder is locked in KOReader's settings")
+            end
+            chooser:onFolderUp()
+        end, "Up one folder"),
+        add(1, "chevron.up", function() require("ms_actions").browse(fm.file_chooser.path, go) end, "Browse all folders", 180),
+    }
+end
+local dressed
+function UI.watchBrowser(fm)
+    local FM = package.loaded["apps/filemanager/filemanager"]
+    if not dressed and type(FM) == "table" and FM.setupLayout then
+        dressed = true
+        local setup = FM.setupLayout
+        FM.setupLayout = function(this, ...)
+            local res = setup(this, ...)
+            local ok, err = pcall(UI.dressBrowser, this)
+            if not ok then logger.warn("MoodyShelf: file browser:", err) end
+            return res
+        end
+    end
+    if fm and not fm.document then
+        local ok, err = pcall(UI.dressBrowser, fm)
+        if not ok then logger.warn("MoodyShelf: file browser:", err) end
+    end
+end
+
 function UI.panel(ui)
     local Panel = require("ms_panel")
     for _, w in ipairs(UIManager._window_stack) do if w.widget and w.widget.name == Panel.name then return true end end

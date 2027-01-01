@@ -1,4 +1,4 @@
-# MoodyShelf 0.9.6
+# MoodyShelf 0.9.7
 
 A customizable reading dashboard for KOReader. Works on its own, or alongside Simple UI.
 
@@ -27,6 +27,9 @@ Fifteen: Medieval Dragon, Coquette, Night Owl, Academic, Cottagecore, Dark Roman
 - To use MoodyShelf instead of Simple UI: Tools > MoodyShelf > My UI. The arrow at the top opens a panel with Wi-Fi, light, folders, collections and power. KOReader's own menu and file browser are in there too; from the file browser, the house at the top left leads back.
 - Long-press a book for its synopsis, status, review, statistics, details, cover, folder and more, or to select several.
 - Shelf decorations and books lying flat: Tools > MoodyShelf > Bookshelf. Your own .png pictures go in koreader/moodyshelf/decorations (or in a folder there named after a theme's style: dragon, coquette, owl, academic, cottage, gothic, rose, plain, receipt, casefile, brigand).
+- To mix themes, hold a decoration on the shelf: swap it for one from any theme, trade places, or keep the spot empty. "Add from other themes" on the Decorations page adds more to the ones your theme uses. Each theme remembers its own arrangement.
+- In KOReader's file browser, the arrow pointing down next to the house opens all folders as a tree, and the one pointing up goes up one folder. To hide them: Tools > MoodyShelf > My UI. (With Simple UI running, its own title bar is used.)
+- A cover is missing? Tools > MoodyShelf > Library > Find missing covers. If the book has no picture inside, long-press it and choose Cover to pick your own.
 - Month: tap a day to see what you read. The arrows go back to earlier months. A gold badge marks the day you finished a book.
 - Your year in books: tap the button at the bottom of Month. Swipe or use the arrows at the bottom to turn the page, and the arrows beside the year to see other years. Tap Month to go back. Books you imported or added yourself count toward books, pages, authors and ratings; hours and streaks come from KOReader.
 - In a book, swipe down and tap About book for the synopsis, stars, favorite, finished/DNF, details and sharing. "Update on…" needs the ShelfSync plugin (github.com/Lyfts/ShelfSync) or the separate Goodreads, StoryGraph or Hardcover plugin.
@@ -37,6 +40,7 @@ Fifteen: Medieval Dragon, Coquette, Night Owl, Academic, Cottagecore, Dark Roman
 - Simple UI's own critter: Tools > MoodyShelf > My UI > Keep Simple UI's critter or quotes gives it a page next to MoodyShelf.
 - Lock screen: Tools > MoodyShelf > Lock screen. My theme draws your shelf with the book you are reading; you can also use a cover, one picture of your own, or a random one from a folder.
 - Ghosting: Tools > MoodyShelf > Theme > Clean the screen. "Every time" flashes with each new page and leaves nothing behind (usual for the color themes on a color screen); "Now and then" flashes less.
+- Night mode only for your books: Tools > MoodyShelf > Theme > Night mode is for > Only my books. MoodyShelf's own pages and pop-ups stay light. KOReader's menus, keyboard and file browser, and Simple UI's bars, still follow night mode.
 - In a book: swipe down from the top for the panel, with your cover, chapter, progress and a Close book button. Choose its buttons by long-pressing one. My UI has a switch if you would rather have KOReader's menu there.
 - The arrow at the top opens the panel. KOReader's own menu bar is right above it. To hide the arrow: Tools > MoodyShelf > Theme. Swiping down from the top still opens the panel. Everything you can customize is under Tools > MoodyShelf, and under Settings in the panel.
 - Long-press any button in the panel to choose which buttons you see and in what order.

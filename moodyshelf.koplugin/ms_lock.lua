@@ -178,6 +178,7 @@ function Lock.preview()
     if require("device"):hasKeys() then Page.key_events.Leave = { { require("device").input.group.Any or "Back" } } end
     function Page:getSize() return self.dimen end
     function Page:paintTo(to) to:blitFrom(bb, 0, 0, 0, 0, w, h) end
+    require("ms_night").wrap(Page)
     function Page:onLeave() UIManager:close(self, "full") return true end
     function Page:onCloseWidget() bb:free() end
     UIManager:show(Page, "full")
@@ -209,6 +210,7 @@ function Lock.share(bb, buttons)
             Popup.button({ gap = gap }, c, { text = b.text, on = b.on, enabled = b.enabled, callback = function() b.callback(self) end }, S(16) + (i - 1) * (bw + gap), h - S(39) - S(12), bw, S(39))
         end
     end
+    require("ms_night").wrap(Page)
     function Page:onPress(_, ges)
         local f = self.canvas and self.canvas:hit(ges.pos.x, ges.pos.y, "tap")
         if f then f() end

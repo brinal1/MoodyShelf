@@ -17,10 +17,12 @@ function Shelf.freeCovers()
     require("ms_art").free()
 end
 local function coverImage(b, w, h)
-    local id = b.key .. ":" .. w .. "x" .. h
+    local id = b.key .. ":" .. (b.file or "") .. ":" .. w .. "x" .. h
     local e = cache[id]
     if not e then
-        e = { bb = Data.cover(b, w, h) }
+        local bb, later = Data.cover(b, w, h)
+        if not bb and later then return end -- not remembered: it may be there the next time
+        e = { bb = bb }
         cache[id] = e
         order[#order + 1] = id
         if #order > 80 then -- keep memory in check on e-readers
@@ -220,13 +222,16 @@ function Shelf.pack(books, w, row_h, rows_per_page, plain)
             if not top or d.top or d.own then return d end
         end
     end
-    -- something standing on the shelf, if there is room for it
-    local function stand(room, at)
-        local d = nextDeco()
+    -- something standing on the shelf, if there is room for it. n: its place on this shelf
+    local function spot(n) return (#pages * rows_per_page + #rows + 1) .. ":" .. n end
+    local function stand(room, n)
+        local d, mine = nextDeco(), Deco.at(spot(n))
+        if mine == false then return false end -- kept empty
+        d = mine or d
         if not d then return end
-        local dw, dh = Deco.size(d, row_h)
-        if dw > room then return end
-        return { view = "deco", deco = d, w = dw, h = dh, x = at }
+        local dw, dh = Deco.size(d, row_h, nil, mine and room or nil)
+        if dw > room or mine and dw < math.min(room, S(20)) then return end
+        return { view = "deco", deco = d, w = dw, h = dh, spot = spot(n) }
     end
     local i, since, placed, wait = 1, 0, 0, 0
     local function left() return #decos > 0 and Deco.on(#rows + 1) and count - placed or 0 end
@@ -238,7 +243,7 @@ function Shelf.pack(books, w, row_h, rows_per_page, plain)
     local function endRow(last)
         if #row == 0 then return end
         if last and left() > 0 then -- the end of the last shelf that has books
-            local it = stand(w - used - S(16))
+            local it = w - used > S(40) and stand(w - used - S(16), placed + 1)
             if it then it.x = w - it.w - S(6); row[#row + 1] = it end
         end
         rows[#rows + 1] = row
@@ -259,10 +264,12 @@ function Shelf.pack(books, w, row_h, rows_per_page, plain)
             end
             local free = row_h * 0.97 - it.h
             if left() > 0 and free > S(44) and used + it.w <= w then
-                local d = nextDeco(true)
-                if d then
+                local d, mine = nextDeco(true), Deco.at(spot(placed + 1))
+                if mine == false then placed = placed + 1; since = -n
+                elseif mine or d then
+                    d = mine or d
                     local dw, dh = Deco.size(d, row_h * 0.8, free, it.w * 0.6)
-                    if dh > S(30) then it.top = { deco = d, w = dw, h = dh }; placed = placed + 1; since = -n end
+                    if dh > S(30) then it.top = { deco = d, w = dw, h = dh, spot = spot(placed + 1) }; placed = placed + 1; since = -n end
                 end
             end
             i, since = i + n, since + n
@@ -276,8 +283,9 @@ function Shelf.pack(books, w, row_h, rows_per_page, plain)
         row[#row + 1] = it
         used = used + it.w + gap
         if left() > 0 and since >= wait and books[i] then
-            local d = stand(w - used - S(8))
-            if d then
+            local d = w - used > S(24) and stand(w - used - S(8), placed + 1)
+            if d == false and Deco.at(spot(placed + 1)) == false then since, placed = 0, placed + 1
+            elseif d then
                 d.pad = S(4)
                 row[#row + 1] = d
                 used = used + d.w + 2 * d.pad + gap
@@ -292,8 +300,8 @@ function Shelf.pack(books, w, row_h, rows_per_page, plain)
             while #rows < rows_per_page do
                 local r, places = {}, {}
                 if Deco.on(#rows + 1) then places = ({ { #rows % 4 == 0 and 0.2 or 0.78 }, { 0.2, 0.8 }, { 0.12, 0.5, 0.86 }, { 0.1, 0.36, 0.63, 0.9 } })[count] or {} end
-                for _, p in ipairs(places) do
-                    local it = stand(w)
+                for n, p in ipairs(places) do
+                    local it = stand(w, n)
                     if it then it.x = math.max(0, math.min(w - it.w, math.floor(w * p - it.w / 2))); r[#r + 1] = it end
                 end
                 rows[#rows + 1] = r
@@ -304,8 +312,13 @@ function Shelf.pack(books, w, row_h, rows_per_page, plain)
     return pages
 end
 
-local function decoZone(c, x, y, w, h)
-    if c.app.actions and c.app.actions.decorations then c:zone(x, y, w, h, nil, function() c.app.actions.decorations(c.app) end) end
+-- Hold one to change it. While two are trading places, a tap picks the second.
+local function decoZone(c, x, y, w, h, spot, d)
+    local app = c.app
+    if not app.actions or not app.actions.decoration then return end
+    local first = Deco.trading
+    if first and first.spot == spot then c:border(x - S(3), y - S(3), w + S(6), h + S(3), S(2), S(4), Theme.resolve(c.theme, "btn")) end
+    c:zone(x, y, w, h, first and function() app.actions.tradeDeco(app, spot, d) end or nil, function() app.actions.decoration(app, spot, d) end)
 end
 -- plank: draws the board itself; otherwise a plain one in the theme's border color.
 function Shelf.drawRow(c, row, x, y, w, h, plank)
@@ -318,7 +331,7 @@ function Shelf.drawRow(c, row, x, y, w, h, plank)
         elseif it.view == "deco" then
             local dx = it.x and x + it.x or cx + it.pad
             Deco.draw(c, it.deco, dx, base, it.w, it.h)
-            decoZone(c, dx, base - it.h, it.w, it.h)
+            decoZone(c, dx, base - it.h, it.w, it.h, it.spot, it.deco)
             cx = cx + 2 * (it.pad or 0)
         elseif it.view == "flat" then
             local at = base
@@ -331,7 +344,7 @@ function Shelf.drawRow(c, row, x, y, w, h, plank)
             if it.top then
                 local dx = cx + (it.w - it.top.w) / 2
                 Deco.draw(c, it.top.deco, dx, at, it.top.w, it.top.h)
-                decoZone(c, dx, at - it.top.h, it.top.w, it.top.h)
+                decoZone(c, dx, at - it.top.h, it.top.w, it.top.h, it.top.spot, it.top.deco)
             end
         else
             drawSpine(c, it.book, cx, base, it.w, h)
@@ -409,10 +422,13 @@ function Shelf.seriesRow(c, s, x, y, w, h, plank, shelf)
     local end_x = math.min(fit, n) * (cw + gap)
     if #decos > 0 then
         local d = decos[(Core.hash(s.key) + Store.get("shelf_seed", 1)) % #decos + 1]
-        local dw, dh = Deco.size(d, h)
-        if dw + S(10) <= w - end_x then
+        local spot = "series:" .. s.key
+        local mine = Deco.at(spot)
+        d = mine or d
+        local dw, dh = Deco.size(d, h, nil, mine and math.max(1, w - end_x - S(10)) or nil)
+        if mine ~= false and dw + S(10) <= w - end_x and dw > S(16) then
             Deco.draw(c, d, x + w - dw - S(4), base, dw, dh)
-            decoZone(c, x + w - dw - S(4), base - dh, dw, dh)
+            decoZone(c, x + w - dw - S(4), base - dh, dw, dh, spot, d)
         end
     end
     if plank then return plank() end

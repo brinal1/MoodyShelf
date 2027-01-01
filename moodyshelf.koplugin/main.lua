@@ -66,6 +66,7 @@ function MoodyShelf:init()
                 end
             end
             MoodyShelf.dress()
+            UI.watchBrowser(self.ui)
             if UI.on() then
                 self:beHome()
             elseif not started and Store.get("open_on_start", false) then
@@ -114,7 +115,7 @@ local function offerScan(app)
     Popup.ask({ text = _("Welcome to MoodyShelf!\n\nScan your library now for genres, moods and covers? You need this for recommendations. You can also do it later under Tools > MoodyShelf > Library."),
         ok_text = _("Scan"), ok_callback = function() Actions.scan(app) end })
 end
-Home.on_loaded = offerScan
+Home.on_loaded = function(app) offerScan(app); Actions.scanQuietly(app) end
 
 -- Simple UI follows the style, when it is installed.
 function MoodyShelf.dress()
@@ -182,7 +183,7 @@ function MoodyShelf.show(ui, tab)
     Dash.instance = res
     UIManager:show(res)
     offerScan(res)
-    if home then Actions.scanQuietly(res) end
+    Actions.scanQuietly(res)
 end
 UI.show = MoodyShelf.show
 

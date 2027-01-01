@@ -210,6 +210,44 @@ local function sizeOf(path)
     return b >= 1048576 and ("%.1f MB"):format(b / 1048576) or b >= 1024 and ("%d KB"):format(b / 1024) or b .. " bytes"
 end
 local folds = {} -- folded by a tap, until KOReader closes
+local asked = {} -- folders whose unknown books were read
+
+-- The way around in KOReader's own file browser: folders that open up in place. go(path) shows one there.
+function A.browse(now, go)
+    local page
+    now = realFolder(now) or top()
+    local root = deviceRoot()
+    if now ~= root and now:sub(1, #root + 1) ~= (root == "/" and "/" or root .. "/") then root = "/" end
+    local open = { [root] = true }
+    local p = now
+    while p and p ~= root do open[p] = true; p = parent(p) end
+    local function pick(path) UIManager:close(page); go(path) end
+    page = H.list("Browse folders", function(update)
+        local all = Store.get("folder_all", false)
+        local bar = {}
+        local up = parent(now)
+        if up then bar[1] = { text = "Up one folder", tap = function() pick(up) end } end
+        bar[#bar + 1] = { text = "My library", tap = function() pick(top()) end }
+        if deviceRoot() ~= "/" then bar[#bar + 1] = { text = root == "/" and (deviceRoot() == top() and "Only my library" or placeName(deviceRoot())) or "Whole device", tap = function()
+            root = root == "/" and deviceRoot() or "/"
+            open[root] = true
+            page.page = 1
+            update()
+        end } end
+        bar[#bar + 1] = { text = all and "Hidden: shown" or "Hidden: off", tap = function() Store.set("folder_all", not all); update() end }
+        local rows = { pills(bar) }
+        local function walk(path, depth)
+            local dirs, files = read(path, isBook, all)
+            local node = { name = path == root and (path == "/" and "Whole device" or placeName(path)) or path:gsub(".*/", ""), depth = depth, total = #files, kids = #dirs }
+            rows[#rows + 1] = treeRow(node, not open[path], path == now, function() open[path] = not open[path] or nil; update() end, function() pick(path) end)
+            if open[path] and #rows < 1500 then for _, d in ipairs(dirs) do walk(d, depth + 1) end end
+        end
+        walk(root, 0)
+        rows[#rows + 1] = { note = true, text = "Tap an arrow to open a folder up, or its name to go there. You're in the bold one." }
+        return rows
+    end)
+    return page
+end
 
 function A.folders(app, start)
     local page
@@ -329,6 +367,14 @@ function A.folders(app, start)
             table.sort(files, function(a, b) if at[a] ~= at[b] then return at[a] > at[b] end return a < b end)
         end
         for _, f in ipairs(files) do books[#books + 1] = known[f] or stranger(f) end
+        if not asked[dir] then -- books outside the library: get their covers too
+            asked[dir] = true
+            local new = {}
+            for _, f in ipairs(files) do if not known[f] and #new < 40 and Data.isUnread(f) then new[#new + 1] = f end end
+            A.readThese(new, function()
+                for _, w in ipairs(UIManager._window_stack) do if w.widget == page then Shelf.freeCovers(); update() end end
+            end)
+        end
         for _, r in ipairs(bookRows(through, books, function(b) if b.stranger then strangerMenu(through, b) else A.book(through, b) end end)) do rows[#rows + 1] = r end
         for _, f in ipairs(others) do rows[#rows + 1] = folderRow(f:gsub(".*/", ""), sizeOf(f), "files", function() info(f:gsub(".*/", "") .. "\n\n" .. sizeOf(f) .. "\n\nThis isn't a book, so it's only shown here.") end) end
         if #dirs == 0 and #files == 0 and #others == 0 then rows[#rows + 1] = { note = true, text = "This folder is empty." } end

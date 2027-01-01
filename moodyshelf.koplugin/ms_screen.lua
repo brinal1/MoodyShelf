@@ -12,6 +12,7 @@ local Screen = Device.screen
 local Core = require("ms_core")
 local Canvas = require("ms_canvas")
 local Data = require("ms_data")
+local Night = require("ms_night")
 local Scene = require("ms_scene")
 local Shelf = require("ms_shelf")
 local Store = require("ms_store")
@@ -28,6 +29,7 @@ function Body:paintTo(bb, x, y)
     if self.cache and (self.cache_w ~= self.dimen.w or self.cache_h ~= self.dimen.h) then self:drop() end
     if not self.cache then self.dash:render(bb:getType()) end
     bb:blitFrom(self.cache, x, y, 0, 0, self.dimen.w, self.dimen.h)
+    Night.after(bb, self.dimen, x, y)
 end
 function Body:drop() if self.cache then self.cache:free(); self.cache = nil end end
 

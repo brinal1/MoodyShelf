@@ -185,6 +185,53 @@ function Deco.built(style)
     end
     return out
 end
+-- ---- from other themes, and each in its own place
+-- id: "style/name", or "own/..." for the reader's own. nil when its theme isn't on this device.
+function Deco.find(id)
+    local from = id:match("^([^/]+)/")
+    if from == "own" then
+        for _, d in ipairs(Deco.own(Store.theme().style)) do if d.id == id and not d.bad then return d end end
+    elseif BUILT[from] and Theme.byStyle(from) and require("ms_packs").has(from) then
+        for _, d in ipairs(Deco.built(from)) do if d.id == id then return d end end
+    end
+end
+-- Every theme that is here, this one first.
+function Deco.themes(style)
+    local out = {}
+    for _, t in ipairs(Theme.builtin) do
+        if BUILT[t.style] and require("ms_packs").has(t.style) then
+            if t.style == style then table.insert(out, 1, t) else out[#out + 1] = t end
+        end
+    end
+    return out
+end
+-- Those the reader added to this theme: a list of ids.
+function Deco.guests(style) return Store.get("deco_guests", {})[style] or {} end
+function Deco.isGuest(style, id) for _, v in ipairs(Deco.guests(style)) do if v == id then return true end end return false end
+function Deco.invite(style, id, on)
+    local all = Store.get("deco_guests", {})
+    local list = {}
+    for _, v in ipairs(all[style] or {}) do if v ~= id then list[#list + 1] = v end end
+    if on then list[#list + 1] = id end
+    all[style] = #list > 0 and list or nil
+    Store.set("deco_guests", all)
+end
+-- spot: "shelf:place on it". A decoration, false (nothing there) or nil (the usual).
+local function spots() return Store.get("deco_spots", {})[Store.theme().style] or {} end
+function Deco.at(spot)
+    local id = spots()[spot]
+    if id == "none" then return false end
+    return id and Deco.find(id) or nil
+end
+function Deco.arranged() return next(spots()) ~= nil end
+function Deco.put(changes) -- { [spot] = id, "none" or false (back to the usual) }; nil: all of them back
+    local all, style = Store.get("deco_spots", {}), Store.theme().style
+    local mine = changes and (all[style] or {}) or {}
+    for spot, id in pairs(changes or {}) do mine[spot] = id or nil end
+    all[style] = next(mine) and mine or nil
+    Store.set("deco_spots", all)
+end
+
 -- What may stand on the shelves now.
 function Deco.active(style)
     if Store.get("deco_shelves", "other") == "none" then return {} end
@@ -192,6 +239,10 @@ function Deco.active(style)
     local own = from ~= "theme" and Deco.own(style) or {}
     if from ~= "mine" then for _, d in ipairs(Deco.built(style)) do if not off[d.id] then out[#out + 1] = d end end end
     for _, d in ipairs(own) do if not off[d.id] and not d.bad then out[#out + 1] = d end end
+    for _, id in ipairs(Deco.guests(style)) do
+        local d = Deco.find(id)
+        if d then out[#out + 1] = d end
+    end
     return out
 end
 

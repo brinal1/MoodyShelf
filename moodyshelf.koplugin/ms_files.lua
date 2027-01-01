@@ -177,7 +177,10 @@ function Files.refresh(b, done)
         end
         changed(b)
         if not keep and info.title and info.title ~= "" then Files.rekey(old, Core.makeKey(info.title, info.authors or "")) end
-        done(true)
+        if info.has_cover then return done(true) end
+        local Covers = require("ms_covers") -- perhaps it has one that its details don't mention
+        Covers.allow(b.file)
+        Covers.look({ b.file }, function() done(true) end)
     end
     UIManager:scheduleIn(1, check)
 end

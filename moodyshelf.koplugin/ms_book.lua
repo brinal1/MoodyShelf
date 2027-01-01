@@ -607,6 +607,94 @@ function A.picked(app)
 end
 
 -- ---------------------------------------------------------------- decorations
+-- Decorations side by side, each with its name. chosen(d): framed. tap(d)
+local PER_ROW = 5
+local function decoGrid(rows, items, chosen, tap)
+    for i = 1, #items, PER_ROW do
+        rows[#rows + 1] = { h = S(112), draw = function(c, x, y, w, h)
+            local t, gap = c.theme, S(8)
+            local cw = math.floor((w - (PER_ROW - 1) * gap) / PER_ROW)
+            local _, th = c:measure("Ag", 11)
+            for k = 0, PER_ROW - 1 do
+                local d = items[i + k]
+                if not d then break end
+                local cx, on = x + k * (cw + gap), chosen and chosen(d)
+                local room = h - th - S(18)
+                if on then
+                    c:rrect(cx, y + S(2), cw, h - S(6), S(8), Theme.mix(t.card, t.accent, 0.18))
+                    c:border(cx, y + S(2), cw, h - S(6), S(2), S(8), Theme.resolve(t, "btn"))
+                end
+                local q = math.min(room / d.h, (cw - S(16)) / d.w)
+                local dw, dh = math.max(1, math.floor(d.w * q)), math.max(1, math.floor(d.h * q))
+                Deco.draw(c, d, cx + (cw - dw) / 2, y + S(8) + room, dw, dh)
+                c:text(d.name, cx + S(3), y + room + S(9), { size = 11, bold = on, align = "center", w = cw - S(6), color = t.text })
+                c:zone(cx - gap / 2, y, cw + gap, h, function() tap(d) end)
+            end
+        end }
+    end
+end
+-- Every decoration there is, theme by theme.
+local function allDecos(rows, style, mine, chosen, tap)
+    if mine then
+        local own = {}
+        for _, d in ipairs(Deco.own(style)) do if not d.bad then own[#own + 1] = d end end
+        if #own > 0 then
+            rows[#rows + 1] = { head = true, text = "My own" }
+            decoGrid(rows, own, chosen, tap)
+        end
+    end
+    for _, t in ipairs(Deco.themes(style)) do
+        if mine or t.style ~= style then
+            rows[#rows + 1] = { head = true, text = t.name }
+            decoGrid(rows, Deco.built(t.style), chosen, tap)
+        end
+    end
+end
+-- Add decorations of other themes to this one.
+function A.guestDecos(app, update)
+    local style = Store.theme().style
+    list("From other themes", function(again)
+        local rows = { { note = true, text = "Tap the ones you want on your shelves with this theme." } }
+        allDecos(rows, style, false, function(d) return Deco.isGuest(style, d.id) end, function(d)
+            Deco.invite(style, d.id, not Deco.isGuest(style, d.id))
+            app:refresh(); again()
+        end)
+        return rows
+    end, update)
+end
+-- One decoration on the shelf, held down.
+function A.decoration(app, spot, d)
+    if not spot then return A.decorations(app) end
+    Deco.trading = nil
+    local p
+    local function put(id) Deco.put({ [spot] = id }); app:refresh() end
+    local function later(fn) return function() UIManager:close(p); fn() end end
+    local rows = {
+        { { text = "Swap it for another one", on = true, callback = later(function()
+            local page
+            page = list("Put here instead", function()
+                local o = {}
+                allDecos(o, Store.theme().style, true, function(x) return x.id == d.id end, function(x) UIManager:close(page); put(x.id) end)
+                return o
+            end)
+        end) } },
+        { { text = "Trade places", callback = later(function()
+            Deco.trading = { spot = spot, id = d.id }
+            app:refresh()
+            toast("Now tap the one to trade with")
+        end) }, { text = "Keep this spot empty", callback = later(function() put("none") end) } },
+    }
+    if Deco.at(spot) then rows[#rows + 1] = { { text = "Back to the usual one", callback = later(function() put(false) end) } } end
+    rows[#rows + 1] = { { text = "All decorations…", callback = later(function() A.decorations(app) end) }, { text = "Close menu", callback = function() UIManager:close(p) end } }
+    p = Popup.menu{ title = d.name, buttons = rows }
+end
+function A.tradeDeco(app, spot, d)
+    local first = Deco.trading
+    Deco.trading = nil
+    if first and first.spot ~= spot then Deco.put({ [first.spot] = d.id, [spot] = first.id }) end
+    app:refresh()
+end
+
 function A.decorations(app)
     list("Decorations", function(update)
         local style = Store.theme().style
@@ -641,8 +729,22 @@ function A.decorations(app)
                 if not d.bad then c:zone(x, y, w, h, switch) end
             end }
         end
+        rows[#rows + 1] = { text = "Add from other themes", more = true, mandatory = #Deco.guests(style) > 0 and #Deco.guests(style) .. " added" or nil, callback = function() A.guestDecos(app, update) end }
+        if Deco.arranged() then
+            rows[#rows + 1] = { text = "Put everything back in its usual place", callback = function()
+                Popup.ask({ text = "Undo all the swaps and empty spots you made with this theme?", ok_text = "Put back", ok_callback = function() Deco.put(nil); app:refresh(); update() end })
+            end }
+        end
+        rows[#rows + 1] = { note = true, text = "Hold a decoration on your shelf to swap it, move it or take it away." }
         rows[#rows + 1] = { head = true, text = Theme.byStyle(style) and Theme.byStyle(style).name or "Theme" }
         for _, d in ipairs(Deco.built(style)) do item(d) end
+        if #Deco.guests(style) > 0 then
+            rows[#rows + 1] = { head = true, text = "From other themes" }
+            local here = {}
+            for _, id in ipairs(Deco.guests(style)) do here[#here + 1] = Deco.find(id) end
+            decoGrid(rows, here, function() return true end, function(d) Deco.invite(style, d.id, false); app:refresh(); update() end)
+            rows[#rows + 1] = { note = true, text = "Tap one to send it back to its own theme." }
+        end
         rows[#rows + 1] = { head = true, text = "My own" }
         local own = Deco.own(style)
         for _, d in ipairs(own) do item(d) end
